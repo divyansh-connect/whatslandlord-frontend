@@ -2764,6 +2764,7 @@ export const api = {
         return {
           currentRent,
           currentRentDue: currentRent,
+          monthlyRent: Number(bData?.monthlyRent || 0),
           outstandingBalance,
           nextDueDate,
           unreadMessages: bData?.unreadMessages || 0,
@@ -2776,6 +2777,7 @@ export const api = {
         return {
           currentRent: 0,
           currentRentDue: 0,
+          monthlyRent: 0,
           outstandingBalance: 0,
           nextDueDate: 'N/A',
           unreadMessages: 0,
@@ -4326,6 +4328,11 @@ export const api = {
         console.warn('Backend restore-bin fetch error:', e);
         return [];
       }
+    },
+
+    getDetails: async (id: string) => {
+      const res: any = await apiClient.get(`/restore-bin/${id}/details`);
+      return res?.data || res;
     },
 
     softDelete: softDeleteToBin,

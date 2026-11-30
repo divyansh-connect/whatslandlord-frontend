@@ -25,6 +25,8 @@ import {
   Sparkles,
   ArrowUpRight,
   Filter,
+  Eye,
+  X,
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
@@ -37,10 +39,17 @@ export const RestoreBinPage: React.FC = () => {
   const [selectedType, setSelectedType] = useState('all');
 
   // Modal states
+  const [itemToView, setItemToView] = useState<RestoreBinItem | null>(null);
   const [itemToRestore, setItemToRestore] = useState<RestoreBinItem | null>(null);
   const [itemToPermanentDelete, setItemToPermanentDelete] = useState<RestoreBinItem | null>(null);
   const [isEmptyBinOpen, setIsEmptyBinOpen] = useState(false);
   const [feedbackMessage, setFeedbackMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const { data: viewDetails, isLoading: loadingDetails } = useQuery<any>({
+    queryKey: ['restore-bin-details', itemToView?.id],
+    queryFn: () => api.restoreBin.getDetails(itemToView!.id),
+    enabled: !!itemToView?.id,
+  });
 
   // Fetch soft-deleted items
   const { data: binItems = [], isLoading, error } = useQuery<RestoreBinItem[]>({
@@ -446,9 +455,21 @@ export const RestoreBinPage: React.FC = () => {
                         </span>
                       </td>
 
-                      {/* Actions Column (User Request: 1. Restore button, 2. Delete Permanently button) */}
+                      {/* Actions Column (View Read-Only, Restore, Delete Permanently) */}
                       <td className="py-3.5 px-4 whitespace-nowrap text-right">
                         <div className="inline-flex items-center justify-end space-x-2">
+                          {/* 0. View Read-Only Details Button */}
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setItemToView(item)}
+                            className="bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 border-blue-500/30 text-xs font-bold flex items-center h-8 px-2.5"
+                            title="View invoices, payments & history (Read-only)"
+                          >
+                            <Eye className="w-3.5 h-3.5 mr-1 text-blue-600 dark:text-blue-400" />
+                            View
+                          </Button>
+
                           {/* 1. Restore Button */}
                           <Button
                             variant="outline"
@@ -495,6 +516,186 @@ export const RestoreBinPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Read-Only View Details Modal */}
+      {itemToView && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-muted/30">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="px-2 py-0.5 text-[10px] font-bold uppercase rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                    Read-Only Archive
+                  </span>
+                  <span className="text-xs text-muted-foreground uppercase font-semibold">{itemToView.entityType}</span>
+                </div>
+                <h3 className="text-lg font-extrabold text-foreground mt-1">{itemToView.title}</h3>
+                {itemToView.subtitle && <p className="text-xs text-muted-foreground">{itemToView.subtitle}</p>}
+              </div>
+              <button
+                onClick={() => setItemToView(null)}
+                className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-6">
+              {loadingDetails ? (
+                <div className="py-12 flex flex-col items-center justify-center text-muted-foreground">
+                  <Loader2 className="w-7 h-7 animate-spin text-primary mb-2" />
+                  <p className="text-sm font-medium">Loading invoices, payments & maintenance...</p>
+                </div>
+              ) : (
+                <>
+                  {/* Summary Cards */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="p-3.5 rounded-xl border border-border bg-muted/20">
+                      <p className="text-[10px] font-bold uppercase text-muted-foreground">Total Invoiced</p>
+                      <p className="text-lg font-black text-foreground mt-0.5">${Number(viewDetails?.summary?.totalInvoiced || 0).toLocaleString()}</p>
+                      <p className="text-[11px] text-muted-foreground">{viewDetails?.summary?.invoiceCount || 0} invoices</p>
+                    </div>
+                    <div className="p-3.5 rounded-xl border border-emerald-500/20 bg-emerald-500/5">
+                      <p className="text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400">Total Paid</p>
+                      <p className="text-lg font-black text-emerald-600 dark:text-emerald-400 mt-0.5">${Number(viewDetails?.summary?.totalPaid || 0).toLocaleString()}</p>
+                      <p className="text-[11px] text-muted-foreground">{viewDetails?.summary?.paymentCount || 0} payments</p>
+                    </div>
+                    <div className="p-3.5 rounded-xl border border-rose-500/20 bg-rose-500/5">
+                      <p className="text-[10px] font-bold uppercase text-rose-600 dark:text-rose-400">Outstanding</p>
+                      <p className="text-lg font-black text-rose-600 dark:text-rose-400 mt-0.5">${Number(viewDetails?.summary?.totalOutstanding || 0).toLocaleString()}</p>
+                      <p className="text-[11px] text-muted-foreground">Unpaid balance</p>
+                    </div>
+                    <div className="p-3.5 rounded-xl border border-border bg-muted/20">
+                      <p className="text-[10px] font-bold uppercase text-muted-foreground">Maintenance</p>
+                      <p className="text-lg font-black text-foreground mt-0.5">{viewDetails?.summary?.maintenanceCount || 0}</p>
+                      <p className="text-[11px] text-muted-foreground">Recorded tickets</p>
+                    </div>
+                  </div>
+
+                  {/* Invoices Table */}
+                  <div>
+                    <h4 className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground mb-2">
+                      Invoices ({viewDetails?.invoices?.length || 0})
+                    </h4>
+                    {!viewDetails?.invoices?.length ? (
+                      <p className="text-xs text-muted-foreground italic p-3 rounded-lg border border-border/60 bg-muted/10">No invoices found.</p>
+                    ) : (
+                      <div className="border border-border rounded-xl overflow-hidden overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-muted/40 text-muted-foreground uppercase text-[10px]">
+                            <tr>
+                              <th className="py-2 px-3">Due Date</th>
+                              <th className="py-2 px-3">Resident</th>
+                              <th className="py-2 px-3">Amount</th>
+                              <th className="py-2 px-3">Paid</th>
+                              <th className="py-2 px-3">Balance</th>
+                              <th className="py-2 px-3">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border">
+                            {viewDetails.invoices.map((inv: any) => (
+                              <tr key={inv.id}>
+                                <td className="py-2 px-3 font-medium">{inv.dueDate}</td>
+                                <td className="py-2 px-3">{inv.tenantName}</td>
+                                <td className="py-2 px-3 font-bold">${Number(inv.amount).toLocaleString()}</td>
+                                <td className="py-2 px-3 text-emerald-600 font-semibold">${Number(inv.paidAmount).toLocaleString()}</td>
+                                <td className="py-2 px-3 text-rose-500 font-bold">${Number(inv.balance).toLocaleString()}</td>
+                                <td className="py-2 px-3">
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-muted">{inv.status}</span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Payments Table */}
+                  <div>
+                    <h4 className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground mb-2">
+                      Paid Payments ({viewDetails?.payments?.length || 0})
+                    </h4>
+                    {!viewDetails?.payments?.length ? (
+                      <p className="text-xs text-muted-foreground italic p-3 rounded-lg border border-border/60 bg-muted/10">No payments found.</p>
+                    ) : (
+                      <div className="border border-border rounded-xl overflow-hidden overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-muted/40 text-muted-foreground uppercase text-[10px]">
+                            <tr>
+                              <th className="py-2 px-3">Paid Date</th>
+                              <th className="py-2 px-3">Resident</th>
+                              <th className="py-2 px-3">Amount</th>
+                              <th className="py-2 px-3">Method</th>
+                              <th className="py-2 px-3">Reference</th>
+                              <th className="py-2 px-3">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border">
+                            {viewDetails.payments.map((pay: any) => (
+                              <tr key={pay.id}>
+                                <td className="py-2 px-3 font-medium">{pay.paidDate}</td>
+                                <td className="py-2 px-3">{pay.tenantName}</td>
+                                <td className="py-2 px-3 text-emerald-600 font-bold">${Number(pay.amount).toLocaleString()}</td>
+                                <td className="py-2 px-3">{pay.paymentMethod}</td>
+                                <td className="py-2 px-3 font-mono text-[11px]">{pay.referenceNumber || '-'}</td>
+                                <td className="py-2 px-3">
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600">{pay.status}</span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Maintenance Table */}
+                  {viewDetails?.maintenance?.length > 0 && (
+                    <div>
+                      <h4 className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground mb-2">
+                        Maintenance ({viewDetails.maintenance.length})
+                      </h4>
+                      <div className="border border-border rounded-xl overflow-hidden overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-muted/40 text-muted-foreground uppercase text-[10px]">
+                            <tr>
+                              <th className="py-2 px-3">Date</th>
+                              <th className="py-2 px-3">Issue / Title</th>
+                              <th className="py-2 px-3">Priority</th>
+                              <th className="py-2 px-3">Cost</th>
+                              <th className="py-2 px-3">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border">
+                            {viewDetails.maintenance.map((m: any) => (
+                              <tr key={m.id}>
+                                <td className="py-2 px-3 font-medium">{m.createdAt}</td>
+                                <td className="py-2 px-3 font-semibold">{m.title}</td>
+                                <td className="py-2 px-3">{m.priority}</td>
+                                <td className="py-2 px-3 font-bold">${Number(m.cost).toLocaleString()}</td>
+                                <td className="py-2 px-3">
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-muted">{m.status}</span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            <div className="px-6 py-3 border-t border-border bg-muted/20 flex justify-end">
+              <Button variant="outline" size="sm" onClick={() => setItemToView(null)}>
+                Close
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Confirm Restore Dialog */}
       <ConfirmDialog
