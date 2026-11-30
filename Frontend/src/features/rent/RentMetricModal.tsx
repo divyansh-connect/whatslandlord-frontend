@@ -98,8 +98,8 @@ export const RentMetricModal: React.FC<RentMetricModalProps> = ({
       case 'collectedToday': {
         const todayStr = new Date().toISOString().split('T')[0];
         const paidPayments = payments.filter((p: any) => {
-          const st = String(p.status || '').toLowerCase();
-          return st === 'paid' || st === 'completed';
+          const st = String(p.status || '').toLowerCase().trim();
+          return st === 'paid' || st === 'partiallypaid' || st === 'partially paid' || st === 'completed';
         });
         
         // Filter payments strictly for today
@@ -166,7 +166,10 @@ export const RentMetricModal: React.FC<RentMetricModalProps> = ({
       // 2. MONTHLY COLLECTED
       case 'monthlyCollected': {
         const paidPayments = payments
-          .filter((p: any) => p.status === 'Paid')
+          .filter((p: any) => {
+            const st = String(p.status || '').toLowerCase().trim();
+            return st === 'paid' || st === 'partiallypaid' || st === 'partially paid' || st === 'completed';
+          })
           .map((p: any, idx: number) => {
             const prop = properties.find((pr: any) => pr.id === p.propertyId || pr.name === p.propertyName);
             const tenant = tenants.find((t: any) => t.id === p.tenantId || `${t.firstName} ${t.lastName}` === p.tenantName);
