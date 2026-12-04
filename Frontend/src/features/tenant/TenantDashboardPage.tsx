@@ -301,7 +301,7 @@ export const TenantDashboardPage: React.FC = () => {
         <Card className="p-5 border bg-card flex flex-col justify-between">
           <div>
             <p className="text-[10px] font-bold text-muted-foreground uppercase">{t('tenant.dashboard.monthlyRent', 'MONTHLY RENT')}</p>
-            <p className="text-2xl font-black mt-1 text-primary">${Number(metrics.monthlyRent ?? leases?.[0]?.rentAmount ?? 0).toLocaleString()}</p>
+            <p className="text-2xl font-black mt-1 text-primary">${Number(metrics.monthlyRent ?? profile?.leases?.[0]?.rentAmount ?? profile?.unit?.rentAmount ?? 0).toLocaleString()}</p>
           </div>
           <span className="text-[10px] text-muted-foreground font-semibold mt-4">{t('tenant.dashboard.contractedMonthlyRent', 'Contracted Monthly Rent')}</span>
         </Card>

@@ -357,6 +357,10 @@ export const api = {
       const res: any = await apiClient.post('/units', data);
       return res.data;
     },
+    createOccupied: async (data: any) => {
+      const res: any = await apiClient.post('/units/create-occupied', data);
+      return res?.data || res;
+    },
     bulkImport: async (units: any[]) => {
       const res: any = await apiClient.post('/units/bulk-import', { units });
       return res?.data || res;
@@ -379,9 +383,6 @@ export const api = {
         subtitle: unitToSave?.propertyName ? `${unitToSave.propertyName} • $${unitToSave.rentAmount || 0}/mo` : '',
         data: unitToSave || { id },
       });
-      try {
-        await apiClient.delete(`/units/${id}`);
-      } catch (e) {}
       return true;
     },
     assignTenant: async (unitId: string, tenantId: string, tenantName: string) => {
@@ -552,6 +553,7 @@ export const api = {
           createdAt: t.createdAt,
           screeningReports: t.screeningReports || [],
           invoices: t.invoices || [],
+          balanceDue: t.balanceDue !== undefined ? Number(t.balanceDue) : undefined,
           previousBalance: Number(t.previousBalance || t.openingBalance || 0),
           openingBalance: Number(t.openingBalance || t.previousBalance || 0),
           moveInDate: t.moveInDate ? (t.moveInDate.includes('T') ? t.moveInDate.split('T')[0] : t.moveInDate) : '',
@@ -603,6 +605,7 @@ export const api = {
           imageUrl: t.imageUrl || '',
           pets: t.pets || [],
           vehicles: t.vehicles || [],
+          balanceDue: t.balanceDue !== undefined ? Number(t.balanceDue) : undefined,
           previousBalance: Number(t.previousBalance || t.openingBalance || 0),
           openingBalance: Number(t.openingBalance || t.previousBalance || 0),
           moveInDate: t.moveInDate ? (t.moveInDate.includes('T') ? t.moveInDate.split('T')[0] : t.moveInDate) : '',
@@ -655,9 +658,6 @@ export const api = {
         subtitle: tToSave?.email ? `${tToSave.email} • ${tToSave.phone || ''}` : '',
         data: tToSave || { id },
       });
-      try {
-        await apiClient.delete(`/tenants/${id}`);
-      } catch (e) {}
       return true;
     },
   },
@@ -4335,9 +4335,18 @@ export const api = {
       return res?.data || res;
     },
 
+    checkRestore: async (id: string) => {
+      try {
+        const res: any = await apiClient.get(`/restore-bin/${id}/check-restore`);
+        return res?.data || res || { hasConflict: false, warningMessage: null };
+      } catch {
+        return { hasConflict: false, warningMessage: null };
+      }
+    },
+
     softDelete: softDeleteToBin,
 
-    restore: async (id: string, entityType?: string, entityId?: string) => {
+    restore: async (id: string, entityType?: string, entityId?: string, purgeConflicts?: boolean) => {
       // Unmark from soft-deleted filter so it immediately becomes visible
       if (entityType && entityId) {
         unmarkSoftDeletedId(entityType, entityId);
@@ -4350,6 +4359,7 @@ export const api = {
         const res: any = await apiClient.post(`/restore-bin/${id}/restore`, {
           entityType,
           entityId,
+          purgeConflicts: Boolean(purgeConflicts),
         });
         return res?.data || { success: true };
       } catch (e) {

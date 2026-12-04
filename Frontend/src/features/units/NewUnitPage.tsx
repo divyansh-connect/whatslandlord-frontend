@@ -502,8 +502,7 @@ export const NewUnitPage: React.FC = () => {
       const createdUnits: any[] = [];
 
       for (const item of unitItems) {
-        // 1. Create Unit Record
-        const createdUnit = await api.unit.create({
+        const unitDataPayload = {
           propertyId,
           buildingId: targetBuildingId,
           unitNumber: item.unitNumber,
@@ -522,14 +521,73 @@ export const NewUnitPage: React.FC = () => {
           lateFeeType: item.lateFeeType || 'FLAT',
           lateFeeAmount: item.isLateFeeEnabled ? Number(item.lateFeeAmount || 0) : null,
           lateFeeGraceDays: item.isLateFeeEnabled ? Number(item.lateFeeGraceDays || 0) : null,
-        });
+        };
 
-        // 2. If Occupied, create Tenant & Lease details
+        // Fast 1-call atomic creation for Occupied unit + Tenant + Lease + Invoices/Payments
         if (item.status === 'Occupied' && item.tenantFirstName && item.tenantLastName) {
-          let newTenant;
-          try {
-            // Create Active Tenant
-            newTenant = await api.tenant.create({
+          const pastMonths = generateMonthListFromMoveIn(item.tenantInvoiceStartDate || item.tenantMoveInDate);
+          const unpaidSet = new Set(item.unpaidMonths || []);
+          const monthDetails = item.monthPaymentDetails || {};
+          const effectiveLateFee = getEffectiveUnitLateFee(
+            item.rentAmount,
+            item.isLateFeeEnabled,
+            item.lateFeeType,
+            item.lateFeeAmount
+          );
+
+          const billingEntries = pastMonths.map((monthItem) => {
+            const detail = monthDetails[monthItem.id] || {
+              status: unpaidSet.has(monthItem.id) ? 'Unpaid' : 'Unpaid',
+              paidAmount: 0,
+            };
+            const rentAmt = getProratedMonthRent(item.rentAmount, monthItem);
+            const isPaid = detail.status === 'Paid';
+            const hasLateFee = doesMonthHaveLateFee(detail, item.applyGlobalLateFee);
+            const lateFeeAmt = hasLateFee ? effectiveLateFee : 0;
+            const totalInvAmt = isPaid ? rentAmt : rentAmt + lateFeeAmt;
+            const paidAmt =
+              detail.status === 'Paid'
+                ? rentAmt
+                : detail.status === 'Partial'
+                ? Math.min(rentAmt, Number(detail.paidAmount || 0))
+                : 0;
+            const remainingBal = Math.max(0, Math.round((totalInvAmt - paidAmt) * 100) / 100);
+            const invStatus =
+              detail.status === 'Paid'
+                ? 'Paid'
+                : detail.status === 'Partial'
+                ? 'Partially Paid'
+                : 'Overdue';
+            const lineItems: any[] = [
+              {
+                description: monthItem.isProrated
+                  ? `Prorated Rent Charge - ${monthItem.label} (${monthItem.remainingDays}/${monthItem.daysInMonth} days)`
+                  : `Monthly Rent Charge - ${monthItem.label}`,
+                amount: rentAmt,
+              },
+            ];
+            if (lateFeeAmt > 0 && !isPaid) {
+              lineItems.push({
+                description: `Overdue Late Fee Charge (${item.lateFeeGraceDays ?? 5}-Day Policy) - ${monthItem.label}`,
+                amount: lateFeeAmt,
+              });
+            }
+            const isPartial = detail.status === 'Partial';
+            return {
+              dueDate: monthItem.dueDate,
+              amount: totalInvAmt,
+              paidAmount: paidAmt,
+              balance: remainingBal,
+              status: invStatus,
+              lineItems,
+              paymentStatus: isPartial ? 'PartiallyPaid' : 'Paid',
+              paymentMethod: isPartial ? 'Offline_Partial' : 'Offline',
+            };
+          });
+
+          const occupiedRes = await api.unit.createOccupied({
+            unit: unitDataPayload,
+            tenant: {
               firstName: item.tenantFirstName,
               lastName: item.tenantLastName,
               preferredName: item.tenantPreferredName,
@@ -539,11 +597,6 @@ export const NewUnitPage: React.FC = () => {
               password: item.tenantPassword || '123456',
               dob: item.tenantDob,
               gender: item.tenantGender,
-              status: 'Active',
-              unitId: createdUnit.id,
-              propertyId,
-              propertyName: propObj?.name || 'Property',
-              unitNumber: item.unitNumber,
               moveInDate: item.tenantMoveInDate,
               invoiceStartDate: item.tenantInvoiceStartDate || item.tenantMoveInDate,
               previousBalance: Number(item.tenantPreviousBalance || 0),
@@ -562,180 +615,16 @@ export const NewUnitPage: React.FC = () => {
               employmentStatus: item.tenantEmploymentStatus || 'Full-Time',
               currentAddress: item.tenantCurrentAddress || undefined,
               previousAddress: item.tenantPreviousAddress || undefined,
-            });
-          } catch (tenantErr: any) {
-            // Revert unit status back to Vacant if tenant creation fails
-            try {
-              await api.unit.update(createdUnit.id, { status: 'Vacant' });
-            } catch (revErr) {
-              console.warn('Unit status revert error handled:', revErr);
-            }
-            throw tenantErr;
-          }
+            },
+            billingEntries,
+          });
 
-
-
-          // Auto-Create Active Lease
-          if (api.leasing?.createLease) {
-            try {
-              const endDate = new Date(item.tenantMoveInDate || new Date());
-              endDate.setFullYear(endDate.getFullYear() + 1);
-              await api.leasing.createLease({
-                tenantId: newTenant.id,
-                tenantName: `${item.tenantFirstName} ${item.tenantLastName}`,
-                propertyId,
-                propertyName: propObj?.name || 'Property',
-                unitId: createdUnit.id,
-                unitNumber: item.unitNumber,
-                startDate: item.tenantMoveInDate,
-                endDate: endDate.toISOString().split('T')[0],
-                rentAmount: item.rentAmount,
-                securityDeposit: item.securityDeposit,
-                depositAmount: item.securityDeposit,
-                status: 'Active',
-              });
-            } catch (err) {
-              console.warn('Auto lease creation handled:', err);
-            }
-          }
-
-          // Auto-Generate Monthly Invoices for Past Move-In
-          const pastMonths = generateMonthListFromMoveIn(item.tenantInvoiceStartDate || item.tenantMoveInDate);
-          if (pastMonths.length > 0 && api.invoices?.create) {
-            const unpaidSet = new Set(item.unpaidMonths || []);
-            const monthDetails = item.monthPaymentDetails || {};
-            const effectiveLateFee = getEffectiveUnitLateFee(
-              item.rentAmount,
-              item.isLateFeeEnabled,
-              item.lateFeeType,
-              item.lateFeeAmount
-            );
-
-            const invoicesToEnforce: Array<{
-              id: string;
-              status: string;
-              paidAmount: number;
-              balance: number;
-              amount: number;
-              lineItems: any[];
-            }> = [];
-
-            for (const monthItem of pastMonths) {
-              const detail = monthDetails[monthItem.id] || {
-                status: unpaidSet.has(monthItem.id) ? 'Unpaid' : 'Unpaid',
-                paidAmount: 0,
-              };
-
-              const rentAmt = getProratedMonthRent(item.rentAmount, monthItem);
-              const isPaid = detail.status === 'Paid';
-              const hasLateFee = doesMonthHaveLateFee(detail, item.applyGlobalLateFee);
-              const lateFeeAmt = hasLateFee ? effectiveLateFee : 0;
-              const totalInvAmt = isPaid ? rentAmt : rentAmt + lateFeeAmt;
-
-              const paidAmt =
-                detail.status === 'Paid'
-                  ? rentAmt
-                  : detail.status === 'Partial'
-                  ? Math.min(rentAmt, Number(detail.paidAmount || 0))
-                  : 0;
-              const remainingBal = Math.max(0, Math.round((totalInvAmt - paidAmt) * 100) / 100);
-              const invStatus =
-                detail.status === 'Paid'
-                  ? 'Paid'
-                  : detail.status === 'Partial'
-                  ? 'Partially Paid'
-                  : 'Overdue';
-
-              const lineItems: any[] = [
-                {
-                  description: monthItem.isProrated
-                    ? `Prorated Rent Charge - ${monthItem.label} (${monthItem.remainingDays}/${monthItem.daysInMonth} days)`
-                    : `Monthly Rent Charge - ${monthItem.label}`,
-                  amount: rentAmt,
-                },
-              ];
-
-              if (lateFeeAmt > 0 && !isPaid) {
-                lineItems.push({
-                  description: `Overdue Late Fee Charge (${item.lateFeeGraceDays ?? 5}-Day Policy) - ${monthItem.label}`,
-                  amount: lateFeeAmt,
-                });
-              }
-
-              try {
-                const createdInv = await api.invoices.create({
-                  tenantId: newTenant.id,
-                  tenantName: `${item.tenantFirstName} ${item.tenantLastName}`,
-                  propertyId,
-                  propertyName: propObj?.name || 'Property',
-                  unitId: createdUnit.id,
-                  unitNumber: item.unitNumber,
-                  amount: totalInvAmt,
-                  balance: remainingBal,
-                  paidAmount: paidAmt,
-                  dueDate: monthItem.dueDate,
-                  status: invStatus,
-                  lineItems,
-                });
-
-                if (createdInv?.id) {
-                  invoicesToEnforce.push({
-                    id: createdInv.id,
-                    status: invStatus,
-                    paidAmount: paidAmt,
-                    balance: remainingBal,
-                    amount: totalInvAmt,
-                    lineItems,
-                  });
-                }
-
-                if (paidAmt > 0 && api.payments?.create) {
-                  try {
-                    const isPartial = detail.status === 'Partial';
-                    await api.payments.create({
-                      tenantId: newTenant.id,
-                      tenantName: `${item.tenantFirstName} ${item.tenantLastName}`,
-                      propertyId,
-                      propertyName: propObj?.name || 'Property',
-                      unitId: createdUnit.id,
-                      unitNumber: item.unitNumber,
-                      invoiceId: createdInv?.id,
-                      amount: paidAmt,
-                      dueDate: monthItem.dueDate,
-                      paidDate: monthItem.dueDate,
-                      status: isPartial ? 'PartiallyPaid' : 'Paid',
-                      paymentMethod: isPartial ? 'Offline_Partial' : 'Offline',
-                      referenceNumber: `RCP-OCCUPIED-${Math.floor(100000 + Math.random() * 900000)}`,
-                      createdBy: 'Manager',
-                    });
-                  } catch (payErr) {
-                    console.warn('Historical payment creation warning:', payErr);
-                  }
-                }
-              } catch (invErr) {
-                console.warn('Historical invoice creation handled:', invErr);
-              }
-            }
-
-            // Re-enforce exact invoice status, paidAmount, and balance so backend FIFO payment side-effects never overwrite Partially Paid months
-            if (invoicesToEnforce.length > 0 && api.invoices?.update) {
-              await Promise.all(
-                invoicesToEnforce.map((inv) =>
-                  api.invoices
-                    .update(inv.id, {
-                      status: inv.status,
-                      paidAmount: inv.paidAmount,
-                      balance: inv.balance,
-                      amount: inv.amount,
-                      lineItems: inv.lineItems,
-                    })
-                    .catch(() => {})
-                )
-              );
-            }
-          }
+          createdUnits.push(occupiedRes?.unit || occupiedRes);
+          continue;
         }
 
+        // 1. Create Non-Occupied Unit Record
+        const createdUnit = await api.unit.create(unitDataPayload);
         createdUnits.push(createdUnit);
       }
 

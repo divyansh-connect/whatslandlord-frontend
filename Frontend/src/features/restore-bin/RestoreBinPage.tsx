@@ -51,6 +51,12 @@ export const RestoreBinPage: React.FC = () => {
     enabled: !!itemToView?.id,
   });
 
+  const { data: restoreCheck, isLoading: checkingRestore } = useQuery<any>({
+    queryKey: ['restore-bin-check', itemToRestore?.id],
+    queryFn: () => api.restoreBin.checkRestore(itemToRestore!.id),
+    enabled: !!itemToRestore?.id,
+  });
+
   // Fetch soft-deleted items
   const { data: binItems = [], isLoading, error } = useQuery<RestoreBinItem[]>({
     queryKey: ['restore-bin-items'],
@@ -65,7 +71,7 @@ export const RestoreBinPage: React.FC = () => {
   // Restore Mutation
   const restoreMutation = useMutation({
     mutationFn: async (item: RestoreBinItem) => {
-      return api.restoreBin.restore(item.id, item.entityType, item.entityId);
+      return api.restoreBin.restore(item.id, item.entityType, item.entityId, Boolean(restoreCheck?.hasConflict));
     },
     onSuccess: (_, item) => {
       queryClient.invalidateQueries({ queryKey: ['restore-bin-items'] });
@@ -701,11 +707,17 @@ export const RestoreBinPage: React.FC = () => {
       <ConfirmDialog
         open={!!itemToRestore}
         onOpenChange={(open) => !open && setItemToRestore(null)}
-        title="Restore Soft-Deleted Item"
-        description={`Are you sure you want to restore "${itemToRestore?.title}"? It will be recovered and become active and visible again in its original module.`}
-        confirmText="Yes, Restore"
-        variant="default"
-        loading={restoreMutation.isPending}
+        title={restoreCheck?.hasConflict ? '⚠️ Important Restore Warning' : 'Restore Soft-Deleted Item'}
+        description={
+          checkingRestore
+            ? 'Checking for unit or tenant assignment conflicts...'
+            : restoreCheck?.hasConflict
+            ? restoreCheck.warningMessage
+            : `Are you sure you want to restore "${itemToRestore?.title}"? It will be recovered and become active and visible again in its original module.`
+        }
+        confirmText={restoreCheck?.hasConflict ? 'Yes, Purge Old Data & Restore' : 'Yes, Restore'}
+        variant={restoreCheck?.hasConflict ? 'destructive' : 'default'}
+        loading={restoreMutation.isPending || checkingRestore}
         onConfirm={() => itemToRestore && restoreMutation.mutate(itemToRestore)}
       />
 

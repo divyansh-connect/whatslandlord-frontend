@@ -56,14 +56,15 @@ export const TenantsPage: React.FC<{ filterStatus?: string }> = ({ filterStatus 
   }, [allLedger]);
 
   const getTenantBalance = (t: any) => {
-    if (t?.id && tenantBalanceMap.has(t.id)) {
-      return Math.max(0, tenantBalanceMap.get(t.id)!);
+    if (t?.balanceDue !== undefined && t?.balanceDue !== null) {
+      return Math.max(0, Number(t.balanceDue) || 0);
     }
     return (t?.invoices || []).reduce((sum: number, inv: any) => {
-      const isPaid = String(inv?.status || '').toLowerCase() === 'paid';
-      const invBal = isPaid ? 0 : (inv.balance !== undefined ? Number(inv.balance) : Number(inv.amount || 0));
-      return sum + Number(invBal || 0);
-    }, 0) + Number(t?.previousBalance || t?.openingBalance || 0);
+      const st = String(inv?.status || '').toLowerCase().trim();
+      if (['paid', 'fully paid', 'fullypaid', 'cancelled', 'void', 'draft'].includes(st)) return sum;
+      const invBal = inv.balance !== undefined && inv.balance !== null ? Number(inv.balance) : Math.max(0, Number(inv.amount || 0) - Number(inv.paidAmount || 0));
+      return sum + Math.max(0, invBal || 0);
+    }, 0);
   };
 
   const deleteMutation = useMutation({

@@ -163,17 +163,16 @@ export const TenantDetailsPage: React.FC = () => {
   // Derived Balance / Details strictly matching Rent Ledger and Reports
   const balanceDue = React.useMemo(() => {
     if (!tenant) return 0;
-    if (tenantLedgerEntries.length > 0) {
-      const totalCharged = tenantLedgerEntries.reduce((sum, e) => sum + (e.debit || 0), 0);
-      const totalPaid = tenantLedgerEntries.reduce((sum, e) => sum + (e.credit || 0), 0);
-      return Math.max(0, totalCharged - totalPaid);
+    if ((tenant as any)?.balanceDue !== undefined && (tenant as any)?.balanceDue !== null) {
+      return Math.max(0, Number((tenant as any).balanceDue) || 0);
     }
     return (tenant?.invoices || []).reduce((sum: number, inv: any) => {
-      const isPaid = String(inv?.status || '').toLowerCase() === 'paid';
-      const invBal = isPaid ? 0 : (inv.balance !== undefined ? Number(inv.balance) : Number(inv.amount || 0));
-      return sum + Number(invBal || 0);
-    }, 0) + Number(tenant?.previousBalance || tenant?.openingBalance || 0);
-  }, [tenant, tenantLedgerEntries]);
+      const st = String(inv?.status || '').toLowerCase().trim();
+      if (['paid', 'fully paid', 'fullypaid', 'cancelled', 'void', 'draft'].includes(st)) return sum;
+      const invBal = inv.balance !== undefined && inv.balance !== null ? Number(inv.balance) : Math.max(0, Number(inv.amount || 0) - Number(inv.paidAmount || 0));
+      return sum + Math.max(0, invBal || 0);
+    }, 0);
+  }, [tenant]);
 
   // Dynamic residency timeline from real tenant milestones
   const timelineEvents: TimelineEvent[] = React.useMemo(() => {

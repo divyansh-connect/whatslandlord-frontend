@@ -146,7 +146,7 @@ export const MetricDetailsModal: React.FC<MetricDetailsModalProps> = ({
       case 'properties': {
         const list = properties.map((p: any) => {
           const pUnits = activeUnits.filter((u: any) => u.propertyId === p.id || String(u.propertyName || '').toLowerCase().trim() === String(p.name || '').toLowerCase().trim());
-          const totalU = pUnits.length || p.totalUnits || p.units?.length || 0;
+          const totalU = pUnits.length;
           const occU = pUnits.filter((u: any) => u.status === 'Occupied').length;
           const vacU = Math.max(0, totalU - occU);
           const occRevenue = pUnits.filter((u: any) => u.status === 'Occupied').reduce((s: number, u: any) => s + Number(u.rentAmount || 0), 0);
