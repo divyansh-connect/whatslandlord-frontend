@@ -117,6 +117,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       path: '/tenants',
       submenu: [
         { title: t('nav.tenantDirectory'), path: '/tenants' },
+        { title: 'Inactive Tenants', path: '/tenants/inactive' },
         { title: t('nav.tenantDocuments'), path: '/tenants/documents' },
       ],
     },

@@ -54,14 +54,6 @@ export const ChartOfAccountsPage: React.FC = () => {
       incomeByCategory[cat] = (incomeByCategory[cat] || 0) + amt;
     });
 
-    // If no explicit portal income recorded, synthesize from invoices
-    if (Object.keys(incomeByCategory).length === 0 && (invoices || []).length > 0) {
-      const invTotal = (invoices || []).reduce((sum: number, inv: any) => sum + (Number(inv.amount) || 0), 0);
-      if (invTotal > 0) {
-        incomeByCategory['Rent'] = invTotal;
-      }
-    }
-
     let incCodeBase = 4100;
     Object.entries(incomeByCategory).forEach(([category, balance]) => {
       const accNum = String(incCodeBase);

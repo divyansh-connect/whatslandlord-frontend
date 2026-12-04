@@ -660,6 +660,22 @@ export const api = {
       });
       return true;
     },
+    markInactive: async (id: string, tenantData?: any) => {
+      let tToSave = tenantData;
+      if (!tToSave) {
+        try {
+          tToSave = await api.tenant.getById(id);
+        } catch {}
+      }
+      await softDeleteToBin({
+        entityType: 'Tenant',
+        entityId: id,
+        title: tToSave ? `${tToSave.firstName || ''} ${tToSave.lastName || ''}`.trim() : `Tenant #${id.substring(0, 8)}`,
+        subtitle: tToSave?.email ? `${tToSave.email} • ${tToSave.phone || ''}` : '',
+        data: { ...(tToSave || { id }), archivedReason: 'inactive' },
+      });
+      return true;
+    },
   },
 
   owner: {

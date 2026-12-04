@@ -57,6 +57,7 @@ import { EditTenantPage } from '../features/tenants/EditTenantPage';
 import { TenantDetailsPage } from '../features/tenants/TenantDetailsPage';
 import { PortalPreviewPage } from '../features/tenants/PortalPreviewPage';
 import { ManagerTenantDocumentsPage } from '../features/tenants/ManagerTenantDocumentsPage';
+import { InactiveTenantsPage } from '../features/tenants/InactiveTenantsPage';
 
 // Leasing & Applications Module (Phase 3)
 import { LeasesPage } from '../features/leasing/LeasesPage';
@@ -708,6 +709,16 @@ const formerTenantsRoute = createRoute({
   component: () => (
     <ProtectedWrapper>
       <TenantsPage filterStatus="Inactive" />
+    </ProtectedWrapper>
+  ),
+});
+
+const inactiveTenantsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/tenants/inactive',
+  component: () => (
+    <ProtectedWrapper>
+      <InactiveTenantsPage />
     </ProtectedWrapper>
   ),
 });
@@ -6056,6 +6067,7 @@ const routeTree = rootRoute.addChildren([
   tenantsRoute,
   activeTenantsRoute,
   formerTenantsRoute,
+  inactiveTenantsRoute,
   portalPreviewRoute,
   newTenantRoute,
   editTenantRoute,

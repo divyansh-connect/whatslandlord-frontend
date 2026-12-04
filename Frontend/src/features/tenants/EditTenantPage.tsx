@@ -48,7 +48,7 @@ const tenantFormSchema = zod.object({
   currentAddress: zod.string().optional(),
   previousAddress: zod.string().optional(),
 
-  status: zod.enum(['Active', 'Inactive', 'Pending']),
+  status: zod.enum(['Active', 'Pending']),
 
   pets: zod.array(zod.object({
     name: zod.string().min(1, 'Pet Name is required'),
@@ -349,7 +349,6 @@ export const EditTenantPage: React.FC = () => {
               <Select {...register('status')}>
                 <option value="Active">Active</option>
                 <option value="Pending">Pending</option>
-                <option value="Inactive">Inactive</option>
               </Select>
               {errors.status && <p className="text-rose-500 text-xs">{errors.status.message}</p>}
             </div>

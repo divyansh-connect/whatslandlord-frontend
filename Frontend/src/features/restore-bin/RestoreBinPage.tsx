@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../api';
 import { RestoreBinItem } from '../../types';
+import { isInactiveTenantArchive } from '../tenants/InactiveTenantsPage';
 import { PageHeader } from '../../components/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -123,8 +124,10 @@ export const RestoreBinPage: React.FC = () => {
     },
   });
 
+  const visibleBinItems = binItems.filter((item) => !isInactiveTenantArchive(item));
+
   // Filtering
-  const filteredItems = binItems.filter((item) => {
+  const filteredItems = visibleBinItems.filter((item) => {
     if (!item) return false;
     const matchesType = selectedType === 'all' || (item.entityType || '').toLowerCase() === selectedType.toLowerCase();
     const q = searchQuery.toLowerCase().trim();
@@ -138,11 +141,11 @@ export const RestoreBinPage: React.FC = () => {
   });
 
   // Stats calculation
-  const totalItems = binItems.length;
-  const propertyAndUnitsCount = binItems.filter(
+  const totalItems = visibleBinItems.length;
+  const propertyAndUnitsCount = visibleBinItems.filter(
     (i) => i.entityType === 'Property' || i.entityType === 'Unit'
   ).length;
-  const tenantsAndLeasesCount = binItems.filter(
+  const tenantsAndLeasesCount = visibleBinItems.filter(
     (i) => i.entityType === 'Tenant' || i.entityType === 'Lease'
   ).length;
   const otherCount = totalItems - propertyAndUnitsCount - tenantsAndLeasesCount;

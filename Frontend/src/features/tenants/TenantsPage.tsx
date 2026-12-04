@@ -10,7 +10,7 @@ import { TenantAvatar } from '../../components/TenantAvatar';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Button } from '../../components/ui/Button';
-import { Plus, Eye, Edit, Trash2, Download } from 'lucide-react';
+import { Plus, Eye, Edit, Trash2, Download, UserX } from 'lucide-react';
 import { ColumnDef } from '@tanstack/react-table';
 import { useTranslation } from 'react-i18next';
 
@@ -24,6 +24,7 @@ export const TenantsPage: React.FC<{ filterStatus?: string }> = ({ filterStatus 
   const [statusFilter, setStatusFilter] = useState(filterStatus || '');
   const [balanceFilter, setBalanceFilter] = useState('');
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [inactiveId, setInactiveId] = useState<string | null>(null);
 
   // Queries
   const { data: tenants = [], isLoading, error } = useQuery({
@@ -72,6 +73,19 @@ export const TenantsPage: React.FC<{ filterStatus?: string }> = ({ filterStatus 
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tenants'] });
       setDeleteId(null);
+    },
+  });
+
+  const markInactiveMutation = useMutation({
+    mutationFn: (id: string) => api.tenant.markInactive(id, tenants.find((t) => t.id === id)),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tenants'] });
+      queryClient.invalidateQueries({ queryKey: ['restore-bin-items'] });
+      queryClient.invalidateQueries({ queryKey: ['units'] });
+      queryClient.invalidateQueries({ queryKey: ['invoices-list'] });
+      queryClient.invalidateQueries({ queryKey: ['payments-list'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard-metrics'] });
+      setInactiveId(null);
     },
   });
 
@@ -203,6 +217,15 @@ export const TenantsPage: React.FC<{ filterStatus?: string }> = ({ filterStatus 
           <Button
             variant="ghost"
             size="icon"
+            onClick={() => setInactiveId(row.original.id)}
+            className="text-muted-foreground hover:text-amber-600 hover:bg-amber-500/10"
+            title="Mark Inactive"
+          >
+            <UserX className="w-4 h-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={() => setDeleteId(row.original.id)}
             className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
             title={t('tenants.actions.delete')}
@@ -294,6 +317,17 @@ export const TenantsPage: React.FC<{ filterStatus?: string }> = ({ filterStatus 
         confirmText={t('tenants.deleteDialog.confirm')}
         variant="destructive"
         onConfirm={() => deleteId && deleteMutation.mutate(deleteId)}
+      />
+
+      <ConfirmDialog
+        open={!!inactiveId}
+        onOpenChange={(open) => !open && setInactiveId(null)}
+        title="Mark Resident as Inactive"
+        description="Marking this resident as Inactive will move them to the Inactive Tenants menu, hide all their invoices & payments from active screens and financial reports, and free their unit. You can reactivate them anytime."
+        confirmText="Yes, Mark Inactive"
+        variant="destructive"
+        loading={markInactiveMutation.isPending}
+        onConfirm={() => inactiveId && markInactiveMutation.mutate(inactiveId)}
       />
     </div>
   );
