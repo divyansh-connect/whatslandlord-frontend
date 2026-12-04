@@ -403,12 +403,12 @@ export const RestoreBinPage: React.FC = () => {
             <table className="w-full text-left text-sm border-collapse">
               <thead>
                 <tr className="border-b border-border bg-muted/30 text-xs font-bold text-muted-foreground uppercase tracking-wider">
-                  <th className="py-3 px-4">Entity Type</th>
-                  <th className="py-3 px-4">Item Name / Identifier</th>
-                  <th className="py-3 px-4">Details / Summary</th>
-                  <th className="py-3 px-4">Deleted At</th>
-                  <th className="py-3 px-4">Deleted By</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3 px-3">Entity Type</th>
+                  <th className="py-3 px-3">Item Name / Identifier</th>
+                  <th className="py-3 px-3">Details / Summary</th>
+                  <th className="py-3 px-3">Deleted At</th>
+                  <th className="py-3 px-3">Deleted By</th>
+                  <th className="py-3 px-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
@@ -420,7 +420,7 @@ export const RestoreBinPage: React.FC = () => {
                       className="hover:bg-muted/20 transition-colors group"
                     >
                       {/* Entity Type Badge */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
+                      <td className="py-3 px-3 whitespace-nowrap">
                         <span
                           className={clsx(
                             'inline-flex items-center text-xs font-semibold px-2.5 py-1 rounded-full border',
@@ -433,43 +433,43 @@ export const RestoreBinPage: React.FC = () => {
                       </td>
 
                       {/* Title / Name */}
-                      <td className="py-3.5 px-4">
-                        <div className="font-bold text-foreground text-sm">
+                      <td className="py-3 px-3 max-w-[170px]">
+                        <div className="font-bold text-foreground text-sm truncate" title={item.title}>
                           {item.title}
                         </div>
-                        <div className="text-[11px] font-mono text-muted-foreground opacity-75">
-                          ID: {item.entityId ? item.entityId.substring(0, 16) : item.id}
+                        <div className="text-[11px] font-mono text-muted-foreground opacity-75 truncate">
+                          ID: {item.entityId ? item.entityId.substring(0, 12) : item.id}
                         </div>
                       </td>
 
                       {/* Details / Subtitle */}
-                      <td className="py-3.5 px-4 max-w-xs">
-                        <div className="text-xs text-muted-foreground truncate">
+                      <td className="py-3 px-3 max-w-[190px]">
+                        <div className="text-xs text-muted-foreground truncate" title={item.subtitle || ''}>
                           {item.subtitle || 'No extra metadata recorded'}
                         </div>
                       </td>
 
                       {/* Deleted At */}
-                      <td className="py-3.5 px-4 whitespace-nowrap text-xs text-muted-foreground">
+                      <td className="py-3 px-3 whitespace-nowrap text-xs text-muted-foreground">
                         {formatDeletedDate(item.deletedAt)}
                       </td>
 
                       {/* Deleted By */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <span className="inline-flex items-center text-xs font-medium text-foreground/80 bg-muted px-2 py-0.5 rounded">
+                      <td className="py-3 px-3 whitespace-nowrap max-w-[160px]">
+                        <span className="inline-flex items-center text-xs font-medium text-foreground/80 bg-muted px-2 py-0.5 rounded truncate max-w-full">
                           {item.deletedBy || 'Property Manager'}
                         </span>
                       </td>
 
                       {/* Actions Column (View Read-Only, Restore, Delete Permanently) */}
-                      <td className="py-3.5 px-4 whitespace-nowrap text-right">
-                        <div className="inline-flex items-center justify-end space-x-2">
+                      <td className="py-3 px-3 whitespace-nowrap text-right">
+                        <div className="inline-flex items-center justify-end gap-1.5">
                           {/* 0. View Read-Only Details Button */}
                           <Button
                             variant="outline"
                             size="sm"
                             onClick={() => setItemToView(item)}
-                            className="bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 border-blue-500/30 text-xs font-bold flex items-center h-8 px-2.5"
+                            className="bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 border-blue-500/30 text-xs font-bold flex items-center h-8 px-2"
                             title="View invoices, payments & history (Read-only)"
                           >
                             <Eye className="w-3.5 h-3.5 mr-1 text-blue-600 dark:text-blue-400" />
@@ -481,7 +481,7 @@ export const RestoreBinPage: React.FC = () => {
                             variant="outline"
                             size="sm"
                             onClick={() => setItemToRestore(item)}
-                            className="bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 text-xs font-bold flex items-center h-8 px-2.5"
+                            className="bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 text-xs font-bold flex items-center h-8 px-2"
                             title="Restore this soft-deleted item"
                           >
                             <RotateCcw className="w-3.5 h-3.5 mr-1 text-emerald-600 dark:text-emerald-400" />
@@ -493,7 +493,7 @@ export const RestoreBinPage: React.FC = () => {
                             variant="outline"
                             size="sm"
                             onClick={() => setItemToPermanentDelete(item)}
-                            className="bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border-rose-500/30 text-xs font-bold flex items-center h-8 px-2.5"
+                            className="bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border-rose-500/30 text-xs font-bold flex items-center h-8 px-2"
                             title="Permanently remove from database"
                           >
                             <Trash2 className="w-3.5 h-3.5 mr-1 text-rose-600 dark:text-rose-400" />
