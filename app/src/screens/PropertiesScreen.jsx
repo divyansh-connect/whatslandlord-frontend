@@ -1482,9 +1482,10 @@ export const PropertiesScreen = ({
       advertiseListing: uStatus === 'Vacant' && uWantToAdvertise === 'yes' && uAdvertiseTime === 'now',
     };
 
-    const syncMonthlyBilling = async (targetTenantId, targetUnitId, targetUnitNumber, propId, propName) => {
+    const syncMonthlyBilling = async (targetTenantId, targetUnitId, targetUnitNumber, propId, propName, options = {}) => {
       if (!targetTenantId || !pastMonths || pastMonths.length === 0) return;
 
+      const { isNewUnit = false } = options;
       const rentVal = Number(uRent) || 1500;
       const rawFee = (uLateFeeAmount !== undefined && uLateFeeAmount !== '' && uLateFeeAmount !== null)
         ? Number(uLateFeeAmount)
@@ -1495,67 +1496,67 @@ export const PropertiesScreen = ({
 
       let existingInvoices = [];
       let existingPayments = [];
-      try {
-        const [allInvsRes, allPaysRes] = await Promise.all([
-          apiClient.get('/invoices', logout, refreshAccessToken).catch(() => []),
-          apiClient.get('/payments', logout, refreshAccessToken).catch(() => []),
-        ]);
-        const allInvs = Array.isArray(allInvsRes?.data) ? allInvsRes.data : (Array.isArray(allInvsRes) ? allInvsRes : []);
-        const allPays = Array.isArray(allPaysRes?.data) ? allPaysRes.data : (Array.isArray(allPaysRes) ? allPaysRes : []);
-        existingInvoices = allInvs.filter((inv) => inv.tenantId === targetTenantId || inv.unitId === targetUnitId);
-        existingPayments = allPays.filter((pay) => pay.tenantId === targetTenantId || pay.unitId === targetUnitId);
-      } catch (fErr) {
-        console.warn('Could not fetch existing invoices/payments:', fErr);
+      if (!isNewUnit) {
+        try {
+          const [allInvsRes, allPaysRes] = await Promise.all([
+            apiClient.get('/invoices', logout, refreshAccessToken).catch(() => []),
+            apiClient.get('/payments', logout, refreshAccessToken).catch(() => []),
+          ]);
+          const allInvs = Array.isArray(allInvsRes?.data) ? allInvsRes.data : (Array.isArray(allInvsRes) ? allInvsRes : []);
+          const allPays = Array.isArray(allPaysRes?.data) ? allPaysRes.data : (Array.isArray(allPaysRes) ? allPaysRes : []);
+          existingInvoices = allInvs.filter((inv) => inv.tenantId === targetTenantId || inv.unitId === targetUnitId);
+          existingPayments = allPays.filter((pay) => pay.tenantId === targetTenantId || pay.unitId === targetUnitId);
+        } catch (fErr) {
+          console.warn('Could not fetch existing invoices/payments:', fErr);
+        }
       }
 
-      const monthSyncPlan = [];
+      const monthSyncPlan = await Promise.all(
+        pastMonths.map(async (monthItem) => {
+          const monthDueDate = monthItem.dueDate || `${monthItem.id}-01`;
+          const mRent = getProratedMonthRent(rentVal, monthItem);
+          const detail = monthPaymentDetails[monthItem.id] || { status: 'Unpaid', paidAmount: 0 };
+          const pAmt = detail.status === 'Paid'
+            ? mRent
+            : (detail.status === 'Partial' ? Math.min(mRent, Number(detail.paidAmount || 0)) : 0);
+          const isPaid = detail.status === 'Paid';
+          const hasLateFee = detail.status === 'Paid'
+            ? false
+            : (detail.applyLateFee !== undefined ? Boolean(detail.applyLateFee) : (detail.status === 'Unpaid' && includeMonthlyLateFee));
+          const lateFeeAmt = hasLateFee ? effectiveLateFee : 0;
+          const totalInvoiceAmt = isPaid ? mRent : (mRent + lateFeeAmt);
+          const expectedBalance = Math.max(0, Math.round((totalInvoiceAmt - pAmt) * 100) / 100);
+          const invStatus = detail.status === 'Paid'
+            ? 'Paid'
+            : (detail.status === 'Partial' ? 'Partially Paid' : 'Overdue');
 
-      for (const monthItem of pastMonths) {
-        const monthDueDate = monthItem.dueDate || `${monthItem.id}-01`;
-        const mRent = getProratedMonthRent(rentVal, monthItem);
-        const detail = monthPaymentDetails[monthItem.id] || { status: 'Unpaid', paidAmount: 0 };
-        const pAmt = detail.status === 'Paid'
-          ? mRent
-          : (detail.status === 'Partial' ? Math.min(mRent, Number(detail.paidAmount || 0)) : 0);
-        const isPaid = detail.status === 'Paid';
-        const hasLateFee = detail.status === 'Paid'
-          ? false
-          : (detail.applyLateFee !== undefined ? Boolean(detail.applyLateFee) : (detail.status === 'Unpaid' && includeMonthlyLateFee));
-        const lateFeeAmt = hasLateFee ? effectiveLateFee : 0;
-        const totalInvoiceAmt = isPaid ? mRent : (mRent + lateFeeAmt);
-        const expectedBalance = Math.max(0, Math.round((totalInvoiceAmt - pAmt) * 100) / 100);
-        const invStatus = detail.status === 'Paid'
-          ? 'Paid'
-          : (detail.status === 'Partial' ? 'Partially Paid' : 'Overdue');
-
-        const lineItems = [
-          {
-            description: monthItem.isProrated
-              ? `Prorated Rent Charge - ${monthItem.label} (${monthItem.remainingDays}/${monthItem.daysInMonth} days)`
-              : `Monthly Rent Charge - ${monthItem.label}`,
-            amount: mRent,
-          },
-        ];
-        if (lateFeeAmt > 0 && !isPaid) {
-          lineItems.push({
-            description: `Overdue Late Fee Charge - ${monthItem.label}`,
-            amount: lateFeeAmt,
-          });
-        }
-
-        const matchingInvs = existingInvoices.filter((inv) => {
-          const invMonth = String(inv.dueDate || '').slice(0, 7);
-          if (invMonth === monthItem.id) return true;
-          if (Array.isArray(inv.lineItems)) {
-            return inv.lineItems.some((li) => String(li?.description || '').includes(monthItem.label));
+          const lineItems = [
+            {
+              description: monthItem.isProrated
+                ? `Prorated Rent Charge - ${monthItem.label} (${monthItem.remainingDays}/${monthItem.daysInMonth} days)`
+                : `Monthly Rent Charge - ${monthItem.label}`,
+              amount: mRent,
+            },
+          ];
+          if (lateFeeAmt > 0 && !isPaid) {
+            lineItems.push({
+              description: `Overdue Late Fee Charge - ${monthItem.label}`,
+              amount: lateFeeAmt,
+            });
           }
-          return false;
-        });
-        let primaryInv = matchingInvs[0] || null;
-        const duplicateInvs = matchingInvs.slice(1);
 
-        if (!primaryInv) {
-          try {
+          const matchingInvs = existingInvoices.filter((inv) => {
+            const invMonth = String(inv.dueDate || '').slice(0, 7);
+            if (invMonth === monthItem.id) return true;
+            if (Array.isArray(inv.lineItems)) {
+              return inv.lineItems.some((li) => String(li?.description || '').includes(monthItem.label));
+            }
+            return false;
+          });
+          let primaryInv = matchingInvs[0] || null;
+          const duplicateInvs = matchingInvs.slice(1);
+
+          if (!primaryInv) {
             const invPayload = {
               tenantId: targetTenantId,
               tenantName: `${tFirstName} ${tLastName}`.trim(),
@@ -1572,45 +1573,35 @@ export const PropertiesScreen = ({
             };
             const invRes = await apiClient.post('/invoices', invPayload, logout, refreshAccessToken);
             primaryInv = invRes?.data || invRes;
-          } catch (cInvErr) {
-            console.warn('Invoice create error:', cInvErr);
           }
-        }
 
-        // Sync payment for this month
-        const matchingPays = existingPayments.filter((pay) => {
-          const payMonth = String(pay.dueDate || pay.paidDate || pay.date || '').slice(0, 7);
-          return payMonth === monthItem.id || (primaryInv?.id && pay.invoiceId === primaryInv.id);
-        });
+          // Sync payment for this month
+          const matchingPays = existingPayments.filter((pay) => {
+            const payMonth = String(pay.dueDate || pay.paidDate || pay.date || '').slice(0, 7);
+            return payMonth === monthItem.id || (primaryInv?.id && pay.invoiceId === primaryInv.id);
+          });
 
-        if (pAmt > 0) {
-          const isPartial = detail.status === 'Partial';
-          const desiredPayStatus = isPartial ? 'PartiallyPaid' : 'Paid';
-          const desiredPayMethod = isPartial ? 'Offline_Partial' : 'Offline';
+          if (pAmt > 0) {
+            const isPartial = detail.status === 'Partial';
+            const desiredPayStatus = isPartial ? 'PartiallyPaid' : 'Paid';
+            const desiredPayMethod = isPartial ? 'Offline_Partial' : 'Offline';
 
-          if (matchingPays.length > 0) {
-            const primaryPay = matchingPays[0];
-            const extraPays = matchingPays.slice(1);
-            try {
-              await apiClient.put(`/payments/${primaryPay.id}`, {
-                amount: pAmt,
-                status: desiredPayStatus,
-                paymentMethod: desiredPayMethod,
-                dueDate: monthDueDate,
-                paidDate: monthDueDate,
-              }, logout, refreshAccessToken);
-            } catch (uPayErr) {
-              console.warn('Payment update error:', uPayErr);
-            }
-            for (const extraPay of extraPays) {
-              try {
-                await apiClient.delete(`/payments/${extraPay.id}`, logout, refreshAccessToken);
-              } catch (dExtraErr) {
-                console.warn('Extra payment delete error:', dExtraErr);
-              }
-            }
-          } else {
-            try {
+            if (matchingPays.length > 0) {
+              const primaryPay = matchingPays[0];
+              const extraPays = matchingPays.slice(1);
+              await Promise.all([
+                apiClient.put(`/payments/${primaryPay.id}`, {
+                  amount: pAmt,
+                  status: desiredPayStatus,
+                  paymentMethod: desiredPayMethod,
+                  dueDate: monthDueDate,
+                  paidDate: monthDueDate,
+                }, logout, refreshAccessToken),
+                ...extraPays.map((extraPay) =>
+                  apiClient.delete(`/payments/${extraPay.id}`, logout, refreshAccessToken).catch(() => null)
+                ),
+              ]);
+            } else {
               await apiClient.post('/payments', {
                 tenantId: targetTenantId,
                 tenantName: `${tFirstName} ${tLastName}`.trim(),
@@ -1627,46 +1618,42 @@ export const PropertiesScreen = ({
                 referenceNumber: `RCP-OCCUPIED-${Math.floor(100000 + Math.random() * 900000)}`,
                 createdBy: 'Manager',
               }, logout, refreshAccessToken);
-            } catch (cPayErr) {
-              console.warn('Payment create error:', cPayErr);
             }
+          } else if (matchingPays.length > 0) {
+            // Month is Unpaid -> remove any payments recorded for this month
+            await Promise.all(
+              matchingPays.map((oldPay) =>
+                apiClient.delete(`/payments/${oldPay.id}`, logout, refreshAccessToken).catch(() => null)
+              )
+            );
           }
-        } else {
-          // Month is Unpaid -> remove any payments recorded for this month
-          for (const oldPay of matchingPays) {
-            try {
-              await apiClient.delete(`/payments/${oldPay.id}`, logout, refreshAccessToken);
-            } catch (dPayErr) {
-              console.warn('Payment delete error:', dPayErr);
-            }
+
+          return {
+            monthItem,
+            monthDueDate,
+            existingInv: primaryInv,
+            duplicateInvs,
+            totalInvoiceAmt,
+            pAmt,
+            expectedBalance,
+            invStatus,
+            lineItems,
+          };
+        })
+      );
+
+      // Pass 2: Enforce exact invoice status, amount, paidAmount, balance, lineItems (in parallel)
+      await Promise.all(
+        monthSyncPlan.map(async (plan) => {
+          if (plan.duplicateInvs.length > 0) {
+            await Promise.all(
+              plan.duplicateInvs.map((dupInv) =>
+                apiClient.delete(`/invoices/${dupInv.id}`, logout, refreshAccessToken).catch(() => null)
+              )
+            );
           }
-        }
 
-        monthSyncPlan.push({
-          monthItem,
-          monthDueDate,
-          existingInv: primaryInv,
-          duplicateInvs,
-          totalInvoiceAmt,
-          pAmt,
-          expectedBalance,
-          invStatus,
-          lineItems,
-        });
-      }
-
-      // Pass 2: Enforce exact invoice status, amount, paidAmount, balance, lineItems
-      for (const plan of monthSyncPlan) {
-        for (const dupInv of plan.duplicateInvs) {
-          try {
-            await apiClient.delete(`/invoices/${dupInv.id}`, logout, refreshAccessToken);
-          } catch (dupErr) {
-            console.warn('Duplicate invoice delete error:', dupErr);
-          }
-        }
-
-        if (plan.existingInv?.id) {
-          try {
+          if (plan.existingInv?.id) {
             const prevAmount = Number(plan.existingInv.amount || 0);
             const updRes = await apiClient.put(`/invoices/${plan.existingInv.id}`, {
               status: plan.invStatus,
@@ -1675,14 +1662,14 @@ export const PropertiesScreen = ({
               balance: plan.expectedBalance,
               dueDate: plan.monthDueDate,
               lineItems: plan.lineItems,
-            }, logout, refreshAccessToken);
+            }, logout, refreshAccessToken).catch(() => null);
             const updatedInv = updRes?.data || updRes;
 
             if (
               prevAmount !== plan.totalInvoiceAmt &&
               Number(updatedInv?.amount ?? prevAmount) !== plan.totalInvoiceAmt
             ) {
-              await apiClient.delete(`/invoices/${plan.existingInv.id}`, logout, refreshAccessToken);
+              await apiClient.delete(`/invoices/${plan.existingInv.id}`, logout, refreshAccessToken).catch(() => null);
               const recRes = await apiClient.post('/invoices', {
                 tenantId: targetTenantId,
                 tenantName: `${tFirstName} ${tLastName}`.trim(),
@@ -1703,14 +1690,12 @@ export const PropertiesScreen = ({
                   status: 'Partially Paid',
                   paidAmount: plan.pAmt,
                   balance: plan.expectedBalance,
-                }, logout, refreshAccessToken);
+                }, logout, refreshAccessToken).catch(() => null);
               }
             }
-          } catch (sInvErr) {
-            console.warn('Invoice final sync error:', sInvErr);
           }
-        }
-      }
+        })
+      );
     };
 
     try {
@@ -1853,131 +1838,122 @@ export const PropertiesScreen = ({
               );
             }
           } catch (tErr) {
-            console.warn('Tenant update/create error:', tErr.message);
+            throw new Error(tErr?.message || 'Failed to save tenant or billing details.');
           }
         }
 
         Alert.alert('Success', 'Unit updated successfully.');
       } else {
-        const createdUnitRes = await apiClient.post('/units', unitPayload, logout, refreshAccessToken);
-        const createdUnit = createdUnitRes?.data || createdUnitRes;
-
         if (uStatus === 'Occupied' && tFirstName && tLastName) {
-          try {
-            const finalGender = normalizeGender(tGender);
-            const tenantPayload = {
-              firstName: tFirstName.trim(),
-              lastName: tLastName.trim(),
-              preferredName: tPreferredName.trim() || undefined,
-              email: tEmail.trim() || undefined,
-              phone: tPhone.trim() || undefined,
-              altPhone: tAltPhone.trim() || undefined,
-              password: tPassword.trim() || '123456',
-              dob: tDob || undefined,
-              gender: finalGender,
-              nationality: finalGender,
-              status: 'Active',
-              unitId: createdUnit?.id,
-              propertyId: uPropId,
-              propertyName: selectedProp?.name || 'Property',
-              unitNumber: uNumber.trim(),
-              moveInDate: tMoveInDate,
-              invoiceStartDate: tInvoiceStartDate || tMoveInDate,
-              previousBalance: Number(tOutstandingBalance) || 0,
-              openingBalance: Number(tOutstandingBalance) || 0,
-              ssn: tSsn.trim() || undefined,
-              idType: tIdType || 'Driver License',
-              idNumber: tIdNumber.trim() || undefined,
-              emergencyName: tEmergencyName.trim() || undefined,
-              emergencyRelationship: tEmergencyRelationship.trim() || undefined,
-              emergencyPhone: tEmergencyPhone.trim() || undefined,
-              employer: tEmployer.trim() || undefined,
-              employerPhone: tEmployerPhone.trim() || undefined,
-              jobPhone: tEmployerPhone.trim() || undefined,
-              position: tPosition.trim() || undefined,
-              monthlyIncome: tMonthlyIncome.trim() ? Number(tMonthlyIncome) : undefined,
-              employmentStatus: tEmploymentStatus || 'Full-Time',
-              currentAddress: tCurrentAddress.trim() || undefined,
-              previousAddress: tPreviousAddress.trim() || undefined,
+          const finalGender = normalizeGender(tGender);
+          const rentVal = Number(uRent) || 1500;
+          const rawFee = (uLateFeeAmount !== undefined && uLateFeeAmount !== '' && uLateFeeAmount !== null)
+            ? Number(uLateFeeAmount)
+            : 50;
+          const effectiveLateFee = (uLateFeeEnabled && uLateFeeType === 'PERCENTAGE')
+            ? Math.round(((rentVal * rawFee) / 100) * 100) / 100
+            : (rawFee > 0 ? rawFee : 50);
+
+          const billingEntries = (pastMonths || []).map((monthItem) => {
+            const monthDueDate = monthItem.dueDate || `${monthItem.id}-01`;
+            const mRent = getProratedMonthRent(rentVal, monthItem);
+            const detail = monthPaymentDetails[monthItem.id] || { status: 'Unpaid', paidAmount: 0 };
+            const pAmt = detail.status === 'Paid'
+              ? mRent
+              : (detail.status === 'Partial' ? Math.min(mRent, Number(detail.paidAmount || 0)) : 0);
+            const isPaid = detail.status === 'Paid';
+            const hasLateFee = detail.status === 'Paid'
+              ? false
+              : (detail.applyLateFee !== undefined ? Boolean(detail.applyLateFee) : (detail.status === 'Unpaid' && includeMonthlyLateFee));
+            const lateFeeAmt = hasLateFee ? effectiveLateFee : 0;
+            const totalInvoiceAmt = isPaid ? mRent : (mRent + lateFeeAmt);
+            const expectedBalance = Math.max(0, Math.round((totalInvoiceAmt - pAmt) * 100) / 100);
+            const invStatus = detail.status === 'Paid'
+              ? 'Paid'
+              : (detail.status === 'Partial' ? 'Partially Paid' : 'Overdue');
+
+            const lineItems = [
+              {
+                description: monthItem.isProrated
+                  ? `Prorated Rent Charge - ${monthItem.label} (${monthItem.remainingDays}/${monthItem.daysInMonth} days)`
+                  : `Monthly Rent Charge - ${monthItem.label}`,
+                amount: mRent,
+              },
+            ];
+            if (lateFeeAmt > 0 && !isPaid) {
+              lineItems.push({
+                description: `Overdue Late Fee Charge - ${monthItem.label}`,
+                amount: lateFeeAmt,
+              });
+            }
+            const isPartial = detail.status === 'Partial';
+            return {
+              dueDate: monthDueDate,
+              amount: totalInvoiceAmt,
+              paidAmount: pAmt,
+              balance: expectedBalance,
+              status: invStatus,
+              lineItems,
+              paymentStatus: isPartial ? 'PartiallyPaid' : 'Paid',
+              paymentMethod: isPartial ? 'Offline_Partial' : 'Offline',
             };
+          });
 
-            let createdTenant = null;
-            if (tEmail.trim()) {
-              const freshTenantsRes = await apiClient.get('/tenants', logout, refreshAccessToken).catch(() => []);
-              const freshTenants = Array.isArray(freshTenantsRes?.data) ? freshTenantsRes.data : (Array.isArray(freshTenantsRes) ? freshTenantsRes : tenants);
-              createdTenant = freshTenants.find((item) => item.email && item.email.toLowerCase().trim() === tEmail.trim().toLowerCase());
-            }
+          const occupiedRes = await apiClient.post(
+            '/units/create-occupied',
+            {
+              unit: unitPayload,
+              tenant: {
+                firstName: tFirstName.trim(),
+                lastName: tLastName.trim(),
+                preferredName: tPreferredName.trim() || undefined,
+                email: tEmail.trim() || undefined,
+                phone: tPhone.trim() || undefined,
+                altPhone: tAltPhone.trim() || undefined,
+                password: tPassword.trim() || '123456',
+                dob: tDob || undefined,
+                gender: finalGender,
+                nationality: finalGender,
+                moveInDate: tMoveInDate,
+                invoiceStartDate: tInvoiceStartDate || tMoveInDate,
+                previousBalance: Number(tOutstandingBalance) || 0,
+                openingBalance: Number(tOutstandingBalance) || 0,
+                ssn: tSsn.trim() || undefined,
+                idType: tIdType || 'Driver License',
+                idNumber: tIdNumber.trim() || undefined,
+                emergencyName: tEmergencyName.trim() || undefined,
+                emergencyRelationship: tEmergencyRelationship.trim() || undefined,
+                emergencyPhone: tEmergencyPhone.trim() || undefined,
+                employer: tEmployer.trim() || undefined,
+                employerPhone: tEmployerPhone.trim() || undefined,
+                jobPhone: tEmployerPhone.trim() || undefined,
+                position: tPosition.trim() || undefined,
+                monthlyIncome: tMonthlyIncome.trim() ? Number(tMonthlyIncome) : undefined,
+                employmentStatus: tEmploymentStatus || 'Full-Time',
+                currentAddress: tCurrentAddress.trim() || undefined,
+                previousAddress: tPreviousAddress.trim() || undefined,
+              },
+              billingEntries,
+            },
+            logout,
+            refreshAccessToken
+          );
+          const createdPayload = occupiedRes?.data || occupiedRes;
+          const createdTenant = createdPayload?.tenant;
+          const createdUnit = createdPayload?.unit;
 
-            if (createdTenant?.id) {
-              await apiClient.put(`/tenants/${createdTenant.id}`, tenantPayload, logout, refreshAccessToken).catch(() => null);
-            } else {
-              try {
-                const createdTenantRes = await apiClient.post('/tenants', tenantPayload, logout, refreshAccessToken);
-                createdTenant = createdTenantRes?.data || createdTenantRes;
-              } catch (createTErr) {
-                if (String(createTErr?.message || '').toLowerCase().includes('already registered')) {
-                  const fallbackTenantsRes = await apiClient.get('/tenants', logout, refreshAccessToken).catch(() => []);
-                  const fallbackTenants = Array.isArray(fallbackTenantsRes?.data) ? fallbackTenantsRes.data : (Array.isArray(fallbackTenantsRes) ? fallbackTenantsRes : []);
-                  createdTenant = fallbackTenants.find((item) => item.email && item.email.toLowerCase().trim() === tEmail.trim().toLowerCase());
-                  if (createdTenant?.id) {
-                    await apiClient.put(`/tenants/${createdTenant.id}`, tenantPayload, logout, refreshAccessToken).catch(() => null);
-                  }
-                }
-              }
-            }
-
-            if (createdTenant?.id) {
-              await safeStorage.setItem('tenant_gender_' + createdTenant.id, finalGender);
-              if (createdUnit?.id) {
-                await safeStorage.setItem('unit_tenant_gender_' + createdUnit.id, finalGender);
-              }
-            }
-
-            if (createdUnit?.id && createdTenant?.id) {
-              await apiClient.post(
-                `/units/${createdUnit.id}/assign-tenant`,
-                { tenantId: createdTenant.id },
-                logout,
-                refreshAccessToken
-              ).catch(() => null);
-
-              const moveInParsed = parseDateSafe(tMoveInDate) || new Date();
-              const endDate = new Date(moveInParsed);
-              endDate.setFullYear(endDate.getFullYear() + 1);
-              await apiClient.post(
-                '/leases',
-                {
-                  tenantId: createdTenant.id,
-                  tenantName: `${tFirstName} ${tLastName}`.trim(),
-                  propertyId: uPropId,
-                  propertyName: selectedProp?.name || 'Property',
-                  unitId: createdUnit.id,
-                  unitNumber: uNumber.trim(),
-                  rentAmount: Number(uRent) || 0,
-                  securityDeposit: Number(uDeposit) || 0,
-                  depositAmount: Number(uDeposit) || 0,
-                  startDate: tMoveInDate,
-                  endDate: endDate.toISOString().split('T')[0],
-                  status: 'Active',
-                },
-                logout,
-                refreshAccessToken
-              ).catch((err) => console.warn('Lease creation post error:', err));
-
-              await syncMonthlyBilling(
-                createdTenant.id,
-                createdUnit.id,
-                uNumber.trim(),
-                uPropId,
-                selectedProp?.name || 'Property'
-              );
-            }
-          } catch (tErr) {
-            console.warn('Tenant creation error:', tErr.message);
+          if (createdTenant?.id) {
+            await safeStorage.setItem('tenant_gender_' + createdTenant.id, finalGender);
           }
-        }
+          if (createdUnit?.id) {
+            await safeStorage.setItem('unit_tenant_gender_' + createdUnit.id, finalGender);
+          }
 
-        Alert.alert('Success', 'Unit created successfully with resident & lease!');
+          Alert.alert('Success', 'Unit created successfully with resident & lease!');
+        } else {
+          await apiClient.post('/units', unitPayload, logout, refreshAccessToken);
+          Alert.alert('Success', 'Unit created successfully!');
+        }
       }
 
       setIsUnitModalOpen(false);
@@ -2107,7 +2083,6 @@ export const PropertiesScreen = ({
               logout,
               refreshAccessToken,
             });
-            await apiClient.delete(`/units/${id}`, logout, refreshAccessToken);
             fetchAllData();
           } catch (err) {
             Alert.alert('Error', err.message || 'Failed to delete unit');

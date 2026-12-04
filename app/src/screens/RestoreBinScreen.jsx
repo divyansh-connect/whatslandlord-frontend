@@ -13,6 +13,7 @@ import {
   Alert,
   Platform,
   StatusBar,
+  Modal,
 } from 'react-native';
 import apiClient from '../api/client';
 import { useAuthStore } from '../store/useStore';
@@ -69,6 +70,23 @@ export const RestoreBinScreen = ({ onNavigate, onBack }) => {
   const [processingId, setProcessingId] = useState(null);
   const [isEmptying, setIsEmptying] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
+  const [viewItem, setViewItem] = useState(null);
+  const [viewDetails, setViewDetails] = useState(null);
+  const [loadingDetails, setLoadingDetails] = useState(false);
+
+  const handleViewDetails = async (item) => {
+    setViewItem(item);
+    setViewDetails(null);
+    setLoadingDetails(true);
+    try {
+      const res = await apiClient.get(`/restore-bin/${item.id}/details`, logout, refreshAccessToken);
+      setViewDetails(res?.data || res || null);
+    } catch (e) {
+      Alert.alert('Error', e?.message || 'Failed to load archived details.');
+    } finally {
+      setLoadingDetails(false);
+    }
+  };
 
   // Animation values
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -140,8 +158,7 @@ export const RestoreBinScreen = ({ onNavigate, onBack }) => {
     fetchBinItems();
   };
 
-  // Restore an item
-  const handleRestore = async (item) => {
+  const executeRestore = async (item, purgeConflicts = false) => {
     try {
       setProcessingId(item.id);
       await apiClient.post(
@@ -150,6 +167,7 @@ export const RestoreBinScreen = ({ onNavigate, onBack }) => {
           entityType: item.entityType,
           entityId: item.entityId,
           data: item.data,
+          purgeConflicts,
         },
         logout,
         refreshAccessToken
@@ -162,6 +180,37 @@ export const RestoreBinScreen = ({ onNavigate, onBack }) => {
       Alert.alert('Restore Failed', e?.message || 'Could not restore this item.');
     } finally {
       setProcessingId(null);
+    }
+  };
+
+  // Restore an item (check conflict first & show important warning popup if needed)
+  const handleRestore = async (item) => {
+    try {
+      setProcessingId(item.id);
+      const checkRes = await apiClient.get(`/restore-bin/${item.id}/check-restore`, logout, refreshAccessToken).catch(() => null);
+      const checkData = checkRes?.data || checkRes || {};
+      setProcessingId(null);
+
+      if (checkData.hasConflict && checkData.warningMessage) {
+        Alert.alert(
+          '⚠️ Important Restore Warning',
+          checkData.warningMessage,
+          [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Purge Old Data & Restore',
+              style: 'destructive',
+              onPress: () => executeRestore(item, true),
+            },
+          ]
+        );
+        return;
+      }
+
+      await executeRestore(item, false);
+    } catch (e) {
+      setProcessingId(null);
+      Alert.alert('Restore Failed', e?.message || 'Could not restore this item.');
     }
   };
 
@@ -588,6 +637,22 @@ export const RestoreBinScreen = ({ onNavigate, onBack }) => {
                     {/* Card Bottom: Actions */}
                     <View style={styles.cardActionsRow}>
                       <TouchableOpacity
+                        style={[
+                          styles.permanentDeleteBtn,
+                          { borderColor: '#3b82f6', backgroundColor: 'rgba(59,130,246,0.1)' },
+                          isProcessing && { opacity: 0.5 },
+                        ]}
+                        onPress={() => handleViewDetails(item)}
+                        disabled={isProcessing}
+                        activeOpacity={0.7}
+                      >
+                        <Ionicons name="eye-outline" size={15} color="#3b82f6" style={{ marginRight: 4 }} />
+                        <Text style={[styles.permanentDeleteBtnText, { color: '#3b82f6' }]} allowFontScaling={false}>
+                          View
+                        </Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
                         style={[styles.permanentDeleteBtn, isProcessing && { opacity: 0.5 }]}
                         onPress={() => handlePermanentDelete(item)}
                         disabled={isProcessing}
@@ -625,6 +690,137 @@ export const RestoreBinScreen = ({ onNavigate, onBack }) => {
           <View style={{ height: 60 }} />
         </Animated.View>
       </ScrollView>
+
+      {/* Read-Only Archive Details Modal */}
+      <Modal
+        visible={!!viewItem}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setViewItem(null)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' }}>
+          <View style={{ backgroundColor: colors.cardBackground || '#ffffff', borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '88%', paddingBottom: 20 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, borderBottomWidth: 1, borderBottomColor: colors.border || '#e2e8f0' }}>
+              <View style={{ flex: 1, marginRight: 12 }}>
+                <Text style={{ fontSize: 11, fontWeight: '800', color: '#3b82f6', textTransform: 'uppercase' }} allowFontScaling={false}>
+                  Read-Only Archive · {viewItem?.entityType}
+                </Text>
+                <Text style={{ fontSize: 16, fontWeight: '800', color: colors.textPrimary, marginTop: 2 }} numberOfLines={1} allowFontScaling={false}>
+                  {viewItem?.title || 'Deleted Record'}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setViewItem(null)} style={{ padding: 6 }}>
+                <Ionicons name="close" size={22} color={colors.textMuted} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={{ padding: 16 }} showsVerticalScrollIndicator={false}>
+              {loadingDetails ? (
+                <View style={{ paddingVertical: 40, alignItems: 'center' }}>
+                  <ActivityIndicator size="large" color="#3b82f6" />
+                  <Text style={{ marginTop: 10, fontSize: 12, color: colors.textMuted }} allowFontScaling={false}>
+                    Loading invoices, payments & maintenance...
+                  </Text>
+                </View>
+              ) : (
+                <View style={{ gap: 14, paddingBottom: 24 }}>
+                  {/* Summary Row */}
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    <View style={{ flex: 1, minWidth: '45%', padding: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.border || '#e2e8f0' }}>
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: colors.textMuted }} allowFontScaling={false}>TOTAL INVOICED</Text>
+                      <Text style={{ fontSize: 16, fontWeight: '900', color: colors.textPrimary, marginTop: 2 }} allowFontScaling={false}>
+                        ${Number(viewDetails?.summary?.totalInvoiced || 0).toLocaleString()}
+                      </Text>
+                    </View>
+                    <View style={{ flex: 1, minWidth: '45%', padding: 10, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(16,185,129,0.3)', backgroundColor: 'rgba(16,185,129,0.06)' }}>
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: '#10b981' }} allowFontScaling={false}>TOTAL PAID</Text>
+                      <Text style={{ fontSize: 16, fontWeight: '900', color: '#10b981', marginTop: 2 }} allowFontScaling={false}>
+                        ${Number(viewDetails?.summary?.totalPaid || 0).toLocaleString()}
+                      </Text>
+                    </View>
+                    <View style={{ flex: 1, minWidth: '45%', padding: 10, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(239,68,68,0.3)', backgroundColor: 'rgba(239,68,68,0.06)' }}>
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: '#ef4444' }} allowFontScaling={false}>OUTSTANDING</Text>
+                      <Text style={{ fontSize: 16, fontWeight: '900', color: '#ef4444', marginTop: 2 }} allowFontScaling={false}>
+                        ${Number(viewDetails?.summary?.totalOutstanding || 0).toLocaleString()}
+                      </Text>
+                    </View>
+                    <View style={{ flex: 1, minWidth: '45%', padding: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.border || '#e2e8f0' }}>
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: colors.textMuted }} allowFontScaling={false}>MAINTENANCE</Text>
+                      <Text style={{ fontSize: 16, fontWeight: '900', color: colors.textPrimary, marginTop: 2 }} allowFontScaling={false}>
+                        {viewDetails?.summary?.maintenanceCount || 0} Tickets
+                      </Text>
+                    </View>
+                  </View>
+
+                  {/* Invoices */}
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: colors.textSecondary, marginTop: 4 }} allowFontScaling={false}>
+                    INVOICES ({viewDetails?.invoices?.length || 0})
+                  </Text>
+                  {!viewDetails?.invoices?.length ? (
+                    <Text style={{ fontSize: 12, color: colors.textMuted, fontStyle: 'italic' }} allowFontScaling={false}>No invoices found.</Text>
+                  ) : (
+                    viewDetails.invoices.map((inv) => (
+                      <View key={inv.id} style={{ padding: 10, borderRadius: 10, borderWidth: 1, borderColor: colors.border || '#e2e8f0', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textPrimary }} allowFontScaling={false}>{inv.tenantName} · {inv.dueDate}</Text>
+                          <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 2 }} allowFontScaling={false}>
+                            Amt: ${Number(inv.amount).toLocaleString()} · Paid: ${Number(inv.paidAmount).toLocaleString()} · Bal: ${Number(inv.balance).toLocaleString()}
+                          </Text>
+                        </View>
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: inv.status === 'Paid' ? '#10b981' : '#ef4444' }} allowFontScaling={false}>
+                          {inv.status}
+                        </Text>
+                      </View>
+                    ))
+                  )}
+
+                  {/* Payments */}
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: colors.textSecondary, marginTop: 4 }} allowFontScaling={false}>
+                    PAID PAYMENTS ({viewDetails?.payments?.length || 0})
+                  </Text>
+                  {!viewDetails?.payments?.length ? (
+                    <Text style={{ fontSize: 12, color: colors.textMuted, fontStyle: 'italic' }} allowFontScaling={false}>No payments found.</Text>
+                  ) : (
+                    viewDetails.payments.map((pay) => (
+                      <View key={pay.id} style={{ padding: 10, borderRadius: 10, borderWidth: 1, borderColor: colors.border || '#e2e8f0', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textPrimary }} allowFontScaling={false}>{pay.tenantName} · {pay.paidDate}</Text>
+                          <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 2 }} allowFontScaling={false}>
+                            {pay.paymentMethod}{pay.referenceNumber ? ` · ${pay.referenceNumber}` : ''}
+                          </Text>
+                        </View>
+                        <Text style={{ fontSize: 13, fontWeight: '800', color: '#10b981' }} allowFontScaling={false}>
+                          ${Number(pay.amount).toLocaleString()}
+                        </Text>
+                      </View>
+                    ))
+                  )}
+
+                  {/* Maintenance */}
+                  {viewDetails?.maintenance?.length > 0 && (
+                    <>
+                      <Text style={{ fontSize: 12, fontWeight: '800', color: colors.textSecondary, marginTop: 4 }} allowFontScaling={false}>
+                        MAINTENANCE ({viewDetails.maintenance.length})
+                      </Text>
+                      {viewDetails.maintenance.map((m) => (
+                        <View key={m.id} style={{ padding: 10, borderRadius: 10, borderWidth: 1, borderColor: colors.border || '#e2e8f0', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textPrimary }} allowFontScaling={false}>{m.title}</Text>
+                            <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 2 }} allowFontScaling={false}>{m.createdAt} · {m.status}</Text>
+                          </View>
+                          <Text style={{ fontSize: 13, fontWeight: '800', color: colors.textPrimary }} allowFontScaling={false}>
+                            ${Number(m.cost).toLocaleString()}
+                          </Text>
+                        </View>
+                      ))}
+                    </>
+                  )}
+                </View>
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };

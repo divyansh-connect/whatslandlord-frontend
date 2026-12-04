@@ -151,6 +151,7 @@ export const ManagerDashboard = ({ onNavigate, onOpenMenu }) => {
   const styles = getStyles(colors, isDarkMode);
 
   const [loading, setLoading] = useState(true);
+  const [stage2Loading, setStage2Loading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   // 1. Live Metrics strictly from GET /dashboard/metrics (verified with DB arrays)
@@ -235,6 +236,7 @@ export const ManagerDashboard = ({ onNavigate, onOpenMenu }) => {
 
   // Progressive live data fetch: Stage 1 (Fast Critical Metrics) + Stage 2 (Background Sync)
   const fetchDashboardData = async () => {
+    setStage2Loading(true);
     try {
       // --- STAGE 1: Fast Critical Metrics (0.2s) ---
       // Fetch only top metrics, properties, and units first so user sees cards instantly
@@ -467,7 +469,13 @@ export const ManagerDashboard = ({ onNavigate, onOpenMenu }) => {
                 String(u.unitNumber || '').replace(/^unit\s+/i, '').toLowerCase().trim() === cleanUnitNum &&
                 (!inv.propertyId || u.propertyId === inv.propertyId || !inv.propertyName || activePropNames.has(String(inv.propertyName).toLowerCase().trim())))
           );
-          if (!matchedUnit && inv.propertyId && !activePropIds.has(inv.propertyId) && (!inv.propertyName || !activePropNames.has(String(inv.propertyName).toLowerCase().trim()))) {
+          if ((inv.unitId || cleanUnitNum) && !matchedUnit) {
+            return false;
+          }
+          if (inv.propertyId && !activePropIds.has(inv.propertyId) && (!inv.propertyName || !activePropNames.has(String(inv.propertyName).toLowerCase().trim()))) {
+            return false;
+          }
+          if (inv.tenantId && !tenantArray.some((t) => t.id === inv.tenantId)) {
             return false;
           }
 
@@ -716,6 +724,7 @@ export const ManagerDashboard = ({ onNavigate, onOpenMenu }) => {
       console.log('Error fetching live manager dashboard data:', e.message);
     } finally {
       setLoading(false);
+      setStage2Loading(false);
       setRefreshing(false);
     }
   };
@@ -842,24 +851,7 @@ export const ManagerDashboard = ({ onNavigate, onOpenMenu }) => {
           targetParams: { tab: 'payments', paymentId: p.id },
         }));
 
-        let allPending = [...invoiceItems, ...paymentItems];
-
-        // Guaranteed fallback: If pendingRent metric is > 0 and no item parsed, synthesize from active lease
-        if (allPending.length === 0 && Number(metrics.pendingRent) > 0) {
-          const matchLease = (allLeasesList || []).find((l) => Number(l.rentAmount) === Number(metrics.pendingRent)) || (allLeasesList || [])[0];
-          const tName = matchLease ? matchLease.tenantName : 'Resident Account';
-          const pName = matchLease ? matchLease.propertyName : 'Property Portfolio';
-          const uNum = matchLease ? matchLease.unitNumber : '101';
-          allPending = [{
-            id: 'pending-ledger-item',
-            title: tName,
-            subtitle: `${pName} · ${uNum.startsWith('Unit') ? uNum : `Unit ${uNum}`}`,
-            badge: `$${Number(metrics.pendingRent).toLocaleString()}`,
-            badgeColor: '#ef4444',
-            targetScreen: 'rent',
-            targetParams: { tab: 'invoices' },
-          }];
-        }
+        const allPending = [...invoiceItems, ...paymentItems];
 
         return allPending.filter((item) => !q || (item.title && item.title.toLowerCase().includes(q)) || (item.subtitle && item.subtitle.toLowerCase().includes(q)));
       }
@@ -946,22 +938,34 @@ export const ManagerDashboard = ({ onNavigate, onOpenMenu }) => {
       }
 
       case 'monthlyRevenue': {
-        const activeOnly = allLeasesList.filter((l) => String(l.status || '').toLowerCase() === 'active');
-        const listToUse = activeOnly.length > 0 ? activeOnly : allLeasesList;
-        return listToUse
-          .filter((l) => Number(l.rentAmount) > 0)
-          .filter((l) => !q || (l.tenantName && l.tenantName.toLowerCase().includes(q)) || (l.propertyName && l.propertyName.toLowerCase().includes(q)))
-          .map((l) => ({
-            id: l.id,
-            isLease: true,
-            rawLease: l,
-            title: l.tenantName || 'Resident',
-            subtitle: `${l.propertyName || 'Property'} · ${l.unitNumber || 'Unit'}${l.status && String(l.status).toLowerCase() !== 'active' ? ` (${l.status})` : ''}`,
-            badge: `$${Number(l.rentAmount || 0).toLocaleString()}/mo`,
-            badgeColor: '#10b981',
-            targetScreen: 'leasing',
-            targetParams: { leaseId: l.id },
-          }));
+        const occupiedUnits = (unitsList || []).filter((u) => {
+          const uStatus = String(u.status || '').toLowerCase();
+          return uStatus === 'occupied';
+        });
+        return occupiedUnits
+          .map((u) => {
+            const matchedLease = (allLeasesList || []).find(
+              (l) => (l.unitId === u.id || l.unit?.id === u.id) && ['active', 'pending_move_in', 'pending'].includes(String(l.status || '').toLowerCase())
+            ) || (u.leases && u.leases[0]);
+            const finalRent = Number(matchedLease?.rentAmount ?? u.rentAmount ?? 0);
+            const tName = matchedLease?.tenantName || (u.tenants?.length ? `${u.tenants[0].firstName || ''} ${u.tenants[0].lastName || ''}`.trim() : '') || u.tenantName || 'Occupied Unit';
+            const pName = u.property?.name || u.propertyName || matchedLease?.propertyName || 'Property';
+            const uNum = String(u.unitNumber || '').startsWith('Unit') ? u.unitNumber : `Unit ${u.unitNumber || 'Unit'}`;
+            return {
+              id: u.id,
+              isLease: Boolean(matchedLease?.id),
+              rawLease: matchedLease || null,
+              title: tName,
+              subtitle: `${pName} · ${uNum}`,
+              badge: `$${finalRent.toLocaleString()}/mo`,
+              badgeColor: '#10b981',
+              targetScreen: matchedLease?.id ? 'leasing' : 'properties',
+              targetParams: matchedLease?.id ? { leaseId: matchedLease.id } : { unitId: u.id },
+              numericRent: finalRent,
+            };
+          })
+          .filter((item) => item.numericRent > 0)
+          .filter((item) => !q || item.title.toLowerCase().includes(q) || item.subtitle.toLowerCase().includes(q));
       }
 
       case 'expenses':
@@ -1958,15 +1962,27 @@ export const ManagerDashboard = ({ onNavigate, onOpenMenu }) => {
 
             <ScrollView style={{ maxHeight: 380 }} showsVerticalScrollIndicator={true}>
               {modalItems.length === 0 ? (
-                <View style={{ padding: 32, alignItems: 'center' }}>
-                  <Ionicons name="folder-open-outline" size={36} color={colors.textMuted} style={{ marginBottom: 8 }} />
-                  <Text style={{ fontSize: 14, fontWeight: '700', color: colors.textPrimary, marginBottom: 4 }} allowFontScaling={false}>
-                    No Records Found
-                  </Text>
-                  <Text style={{ fontSize: 12, color: colors.textSecondary, textAlign: 'center' }} allowFontScaling={false}>
-                    {modalSearch ? 'No items match your search filter.' : 'There are currently no items recorded for this metric.'}
-                  </Text>
-                </View>
+                stage2Loading ? (
+                  <View style={{ padding: 36, alignItems: 'center' }}>
+                    <ActivityIndicator size="small" color="#2563eb" style={{ marginBottom: 10 }} />
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: colors.textPrimary, marginBottom: 4 }} allowFontScaling={false}>
+                      Loading...
+                    </Text>
+                    <Text style={{ fontSize: 12, color: colors.textSecondary, textAlign: 'center' }} allowFontScaling={false}>
+                      Fetching live records from database
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={{ padding: 32, alignItems: 'center' }}>
+                    <Ionicons name="folder-open-outline" size={36} color={colors.textMuted} style={{ marginBottom: 8 }} />
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: colors.textPrimary, marginBottom: 4 }} allowFontScaling={false}>
+                      No Records Found
+                    </Text>
+                    <Text style={{ fontSize: 12, color: colors.textSecondary, textAlign: 'center' }} allowFontScaling={false}>
+                      {modalSearch ? 'No items match your search filter.' : 'There are currently no items recorded for this metric.'}
+                    </Text>
+                  </View>
+                )
               ) : (
                 modalItems.map((item, idx) => (
                   <TouchableOpacity

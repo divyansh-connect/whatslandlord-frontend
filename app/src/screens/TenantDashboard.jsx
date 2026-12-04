@@ -200,6 +200,7 @@ export const TenantDashboard = ({ onNavigate, onOpenMenu }) => {
         propertyName: propName,
         unitNumber: unitNum,
         currentRent: rentAmount,
+        monthlyRent: Number(metrics.monthlyRent ?? lease?.rentAmount ?? profile?.unit?.rentAmount ?? 0),
         outstandingBalance: outBal,
         nextDueDate: metrics.nextDueDate && metrics.nextDueDate !== 'N/A' ? String(metrics.nextDueDate).split('T')[0] : (hasActiveLease ? '1st of next month' : 'N/A'),
         leaseExpiration: metrics.leaseExpiration || (lease?.endDate ? String(lease.endDate).split('T')[0] : 'N/A'),
@@ -786,16 +787,16 @@ export const TenantDashboard = ({ onNavigate, onOpenMenu }) => {
 
       {/* 2 REAL DYNAMIC METRIC CARDS (Matching Web exact layout & data) */}
       <View style={styles.metricsRow}>
-        {/* Card 1: Current Rent Due */}
+        {/* Card 1: Monthly Rent */}
         <View style={[styles.metricCardBox, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
           <Text style={styles.metricCardLabel} allowFontScaling={false}>
-            {es ? 'RENTA ACTUAL VENCIDA' : 'CURRENT RENT DUE'}
+            {es ? 'RENTA MENSUAL' : 'MONTHLY RENT'}
           </Text>
           <Text style={styles.metricRentAmount} allowFontScaling={false}>
-            ${Number(tenantData.currentRent || 0).toLocaleString()}
+            ${Number(tenantData.monthlyRent || 0).toLocaleString()}
           </Text>
           <Text style={styles.metricCardFooter} allowFontScaling={false}>
-            {es ? 'Fecha de Vencimiento: ' : 'Due Date: '}{tenantData.nextDueDate && tenantData.nextDueDate !== 'N/A' ? tenantData.nextDueDate : 'N/A'}
+            {es ? 'Renta Mensual Contratada' : 'Contracted Monthly Rent'}
           </Text>
         </View>
 

@@ -327,8 +327,7 @@ export const TenantsScreen = ({
                 logout,
                 refreshAccessToken,
               });
-              await apiClient.delete(`/tenants/${id}`, logout, refreshAccessToken);
-              Alert.alert('Success', 'Tenant deleted successfully');
+              Alert.alert('Success', 'Tenant moved to Restore Bin successfully');
               fetchLiveTenantsData();
             } catch (err) {
               Alert.alert('Error', err.message || 'Failed to delete tenant');
@@ -1439,12 +1438,14 @@ export const TenantsScreen = ({
               const leasesList = Array.isArray(tObj.leases) ? tObj.leases : [];
               const activeLease = leasesList.find((l) => l.status === 'Active') || leasesList[0] || null;
               const invoicesList = Array.isArray(tObj.invoices) ? tObj.invoices : [];
-              const currentBalance = invoicesList.reduce((sum, inv) => {
-                const st = String(inv.status || '').toLowerCase();
-                if (st === 'paid' || st === 'void' || st === 'cancelled') return sum;
-                const bal = inv.balance !== undefined && inv.balance !== null ? Number(inv.balance) : Math.max(0, Number(inv.amount || 0) - Number(inv.paidAmount || 0));
-                return sum + Math.max(0, bal);
-              }, 0);
+              const currentBalance = (tObj.balanceDue !== undefined && tObj.balanceDue !== null)
+                ? Math.max(0, Number(tObj.balanceDue) || 0)
+                : invoicesList.reduce((sum, inv) => {
+                    const st = String(inv.status || '').toLowerCase();
+                    if (st === 'paid' || st === 'fully paid' || st === 'fullypaid' || st === 'void' || st === 'cancelled' || st === 'draft') return sum;
+                    const bal = inv.balance !== undefined && inv.balance !== null ? Number(inv.balance) : Math.max(0, Number(inv.amount || 0) - Number(inv.paidAmount || 0));
+                    return sum + Math.max(0, bal);
+                  }, 0);
               const monthlyRent = Number(activeLease?.rentAmount ?? tObj.unit?.rentAmount ?? 0);
               const securityDeposit = Number(activeLease?.securityDeposit ?? tObj.unit?.securityDeposit ?? 0);
               const openRequestsCount = (tenantDetailExtra.workOrders || []).filter((w) => !['Completed', 'Closed', 'Resolved'].includes(w.status)).length;
