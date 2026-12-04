@@ -12,12 +12,12 @@ import {
   Modal,
   ScrollView,
   Platform,
+  StatusBar,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '../context/ThemeContext';
-import { useAuth } from '../context/AuthContext';
-import { apiClient } from '../services/apiClient';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useThemeColors } from '../theme';
+import { useAuthStore } from '../store/useStore';
+import apiClient from '../api/client';
 
 const isInactiveTenantArchive = (item) => {
   if (!item || String(item.entityType || '').toLowerCase() !== 'tenant') return false;
@@ -30,9 +30,9 @@ const isInactiveTenantArchive = (item) => {
 };
 
 export const InactiveTenantsScreen = ({ onBack }) => {
-  const { colors, isDark } = useTheme();
-  const { logout, refreshAccessToken } = useAuth();
-  const insets = useSafeAreaInsets();
+  const colors = useThemeColors();
+  const { logout, refreshAccessToken } = useAuthStore();
+  const topPad = Platform.OS === 'ios' ? 50 : (StatusBar.currentHeight || 24) + 12;
 
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -172,14 +172,14 @@ export const InactiveTenantsScreen = ({ onBack }) => {
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={[styles.container, { backgroundColor: colors.screenBg || colors.background || '#f8fafc' }]}>
       <View
         style={[
           styles.header,
           {
-            backgroundColor: colors.card,
-            borderBottomColor: colors.border,
-            paddingTop: Math.max(insets.top, 14) + 6,
+            backgroundColor: colors.cardBackground || '#ffffff',
+            borderBottomColor: colors.border || '#e2e8f0',
+            paddingTop: topPad,
           },
         ]}
       >
@@ -201,7 +201,7 @@ export const InactiveTenantsScreen = ({ onBack }) => {
         </View>
       </View>
 
-      <View style={[styles.searchBoxWrap, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <View style={[styles.searchBoxWrap, { backgroundColor: colors.cardBackground || '#ffffff', borderColor: colors.border || '#e2e8f0' }]}>
         <Ionicons name="search-outline" size={18} color={colors.textMuted} />
         <TextInput
           style={[styles.searchInput, { color: colors.textPrimary }]}
@@ -237,7 +237,7 @@ export const InactiveTenantsScreen = ({ onBack }) => {
             </View>
           }
           renderItem={({ item }) => (
-            <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={[styles.card, { backgroundColor: colors.cardBackground || '#ffffff', borderColor: colors.border || '#e2e8f0' }]}>
               <View style={styles.cardTop}>
                 <View style={styles.inactivePill}>
                   <Ionicons name="person-remove-outline" size={12} color="#d97706" style={{ marginRight: 4 }} />
@@ -297,8 +297,8 @@ export const InactiveTenantsScreen = ({ onBack }) => {
       {/* Read-Only Billing Modal */}
       <Modal visible={!!viewItem} animationType="slide" transparent onRequestClose={() => setViewItem(null)}>
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
+          <View style={[styles.modalCard, { backgroundColor: colors.cardBackground || '#ffffff', borderColor: colors.border || '#e2e8f0', paddingBottom: 24 }]}>
+            <View style={[styles.modalHeader, { borderBottomColor: colors.border || '#e2e8f0' }]}>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 10, fontWeight: '800', color: '#d97706' }} allowFontScaling={false}>
                   INACTIVE RESIDENT ARCHIVE (READ-ONLY)
@@ -320,7 +320,7 @@ export const InactiveTenantsScreen = ({ onBack }) => {
               ) : (
                 <View style={{ gap: 12, paddingBottom: 24 }}>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                    <View style={[styles.statBox, { borderColor: colors.border }]}>
+                    <View style={[styles.statBox, { borderColor: colors.border || '#e2e8f0', backgroundColor: colors.cardBackground || '#ffffff' }]}>
                       <Text style={[styles.statLabel, { color: colors.textMuted }]} allowFontScaling={false}>TOTAL INVOICED</Text>
                       <Text style={[styles.statVal, { color: colors.textPrimary }]} allowFontScaling={false}>
                         ${Number(viewDetails?.summary?.totalInvoiced || 0).toLocaleString()}
@@ -347,7 +347,7 @@ export const InactiveTenantsScreen = ({ onBack }) => {
                     <Text style={{ fontSize: 12, color: colors.textMuted, fontStyle: 'italic' }} allowFontScaling={false}>No invoices found.</Text>
                   ) : (
                     viewDetails.invoices.map((inv) => (
-                      <View key={inv.id} style={[styles.rowItem, { borderColor: colors.border }]}>
+                      <View key={inv.id} style={[styles.rowItem, { borderColor: colors.border || '#e2e8f0' }]}>
                         <View style={{ flex: 1 }}>
                           <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textPrimary }} allowFontScaling={false}>
                             {inv.dueDate}
@@ -370,7 +370,7 @@ export const InactiveTenantsScreen = ({ onBack }) => {
                     <Text style={{ fontSize: 12, color: colors.textMuted, fontStyle: 'italic' }} allowFontScaling={false}>No payments found.</Text>
                   ) : (
                     viewDetails.payments.map((pay) => (
-                      <View key={pay.id} style={[styles.rowItem, { borderColor: colors.border }]}>
+                      <View key={pay.id} style={[styles.rowItem, { borderColor: colors.border || '#e2e8f0' }]}>
                         <View style={{ flex: 1 }}>
                           <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textPrimary }} allowFontScaling={false}>
                             {pay.paidDate}
