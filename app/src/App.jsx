@@ -64,6 +64,7 @@ import { InspectionTemplatesScreen } from './screens/InspectionTemplatesScreen';
 import { RolesPermissionsScreen } from './screens/RolesPermissionsScreen';
 import { CompanySettingsScreen } from './screens/CompanySettingsScreen';
 import { RestoreBinScreen } from './screens/RestoreBinScreen';
+import { InactiveTenantsScreen } from './screens/InactiveTenantsScreen';
 import { NavigationDrawer } from './components/NavigationDrawer';
 
 const getAndroidNavBarInset = (screenHeight, windowHeight) => {
@@ -566,6 +567,8 @@ export default function App() {
         return <TenantDocumentsScreen initialTab={activeSubTab || 'tenant'} onNavigate={handleNavigate} onBack={handleGoBack} />;
       case 'restore-bin':
         return <RestoreBinScreen onNavigate={handleNavigate} onBack={handleGoBack} />;
+      case 'inactive-tenants':
+        return <InactiveTenantsScreen onBack={handleGoBack} />;
       case 'invoices':
         if (role === 'Property Manager' || role === 'Co-Manager' || role === 'Collection Manager') {
           return (

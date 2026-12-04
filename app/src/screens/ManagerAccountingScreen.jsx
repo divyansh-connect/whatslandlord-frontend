@@ -327,14 +327,6 @@ export const ManagerAccountingScreen = ({ initialTab = 'coa', onNavigate, onBack
         incomeByCategory[cat] = (incomeByCategory[cat] || 0) + amt;
       });
 
-      // If no explicit portal income recorded, synthesize from invoices
-      if (Object.keys(incomeByCategory).length === 0 && (liveInvoices || []).length > 0) {
-        const invTotal = (liveInvoices || []).reduce((sum, inv) => sum + (Number(inv.amount) || 0), 0);
-        if (invTotal > 0) {
-          incomeByCategory['Rent'] = invTotal;
-        }
-      }
-
       // 2. Process Expenses strictly from live GET /portal/expenses (100% Web Parity & Company Isolated)
       const expenseByCategory = {};
       (liveExpenses || []).forEach((exp) => {

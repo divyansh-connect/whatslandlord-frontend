@@ -70,6 +70,10 @@ export const NavigationDrawer = ({ visible, onClose, activeScreen, activeTab, on
       title: 'Tenants',
       icon: 'people-outline',
       screen: 'tenants',
+      submenus: [
+        { id: 'tenants-dir', title: 'Tenant Directory', screen: 'tenants' },
+        { id: 'inactive-tenants', title: 'Inactive Tenants', screen: 'inactive-tenants' },
+      ],
     },
     {
       id: 'owners',

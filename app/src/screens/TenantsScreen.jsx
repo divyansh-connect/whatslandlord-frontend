@@ -339,6 +339,40 @@ export const TenantsScreen = ({
     );
   };
 
+  const handleMarkInactiveTenant = (id, name) => {
+    Alert.alert(
+      'Mark Tenant as Inactive',
+      `Mark "${name}" as Inactive? Their invoices, payments & balance will be hidden from active screens and financial reports, and their unit will become Vacant. You can reactivate them anytime from Inactive Tenants.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Mark Inactive',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setLoading(true);
+              const target = tenants.find((t) => t.id === id);
+              await softDeleteToBin({
+                entityType: 'Tenant',
+                entityId: id,
+                title: name || (target ? `${target.firstName || ''} ${target.lastName || ''}`.trim() : 'Tenant'),
+                subtitle: target?.email || target?.phone || '',
+                data: { ...(target || { id, firstName: name }), archivedReason: 'inactive' },
+                logout,
+                refreshAccessToken,
+              });
+              Alert.alert('Success', `"${name}" marked as Inactive and moved to Inactive Tenants.`);
+              fetchLiveTenantsData();
+            } catch (err) {
+              Alert.alert('Error', err.message || 'Failed to mark tenant inactive');
+              setLoading(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const handleCreateTenant = async () => {
     setTenantErrors({});
 
@@ -618,7 +652,7 @@ export const TenantsScreen = ({
   const genderOptions = ['Male', 'Female', 'Other'];
   const idOptions = ['Driver License', 'Passport', 'State ID'];
   const empStatuses = ['Full-Time', 'Part-Time', 'Self-Employed', 'Unemployed'];
-  const statuses = ['Active', 'Pending', 'Inactive'];
+  const statuses = ['Active', 'Pending'];
 
   return (
     <View style={styles.mainWrapper}>
@@ -820,6 +854,13 @@ export const TenantsScreen = ({
                         activeOpacity={0.7}
                       >
                         <Ionicons name="create-outline" size={16} color="#f59e0b" />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.editBtn, { backgroundColor: 'rgba(245, 158, 11, 0.14)' }]}
+                        onPress={() => handleMarkInactiveTenant(item.id, name)}
+                        activeOpacity={0.7}
+                      >
+                        <Ionicons name="person-remove-outline" size={16} color="#d97706" />
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={styles.deleteBtn}

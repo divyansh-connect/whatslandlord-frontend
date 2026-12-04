@@ -139,7 +139,16 @@ export const RestoreBinScreen = ({ onNavigate, onBack }) => {
       setLoading(true);
       const res = await apiClient.get('/restore-bin', logout, refreshAccessToken);
       const rawList = Array.isArray(res) ? res : res?.data || [];
-      setItems(rawList);
+      const visibleList = rawList.filter((item) => {
+        if (!item || String(item.entityType || '').toLowerCase() !== 'tenant') return true;
+        try {
+          const parsed = typeof item.data === 'string' ? JSON.parse(item.data) : item.data;
+          return parsed?.archivedReason !== 'inactive';
+        } catch {
+          return true;
+        }
+      });
+      setItems(visibleList);
       runEntryAnimation();
     } catch (e) {
       console.warn('Failed to fetch restore-bin items:', e?.message);
