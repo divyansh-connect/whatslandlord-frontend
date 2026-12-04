@@ -767,15 +767,22 @@ export const ManagerDashboard = ({ onNavigate, onOpenMenu }) => {
       case 'properties':
         return propertiesList
           .filter((p) => !q || (p.name && p.name.toLowerCase().includes(q)) || (p.address && String(p.address).toLowerCase().includes(q)))
-          .map((p) => ({
-            id: p.id,
-            title: p.name || 'Property',
-            subtitle: typeof p.address === 'string' ? p.address : (p.address?.street || p.city || 'Address not set'),
-            badge: `${p.units?.length || p.unitsCount || 0} Units`,
-            badgeColor: '#2563eb',
-            targetScreen: 'properties',
-            targetParams: { propertyId: p.id },
-          }));
+          .map((p) => {
+            const pUnitsCount = unitsList.filter(
+              (u) =>
+                u.propertyId === p.id ||
+                (u.property?.name && p.name && String(u.property.name).toLowerCase().trim() === String(p.name).toLowerCase().trim())
+            ).length;
+            return {
+              id: p.id,
+              title: p.name || 'Property',
+              subtitle: typeof p.address === 'string' ? p.address : (p.address?.street || p.city || 'Address not set'),
+              badge: `${pUnitsCount} Units`,
+              badgeColor: '#2563eb',
+              targetScreen: 'properties',
+              targetParams: { propertyId: p.id },
+            };
+          });
 
       case 'totalUnits':
       case 'occupancyRate':
