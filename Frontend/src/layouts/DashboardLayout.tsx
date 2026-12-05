@@ -194,7 +194,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     {
       title: t('nav.companySettings'),
       icon: <Settings className="w-5 h-5" />,
-      path: '/admin',
+      path: '/admin/company-settings',
       submenu: [
         { title: t('nav.companyProfile'), path: '/admin/company-settings' },
         { title: t('nav.unitDeletionSettings'), path: '/admin/unit-deletion' },
@@ -440,12 +440,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     }
   };
 
-  const isLinkActive = (path: string, itemTitle?: string) => {
+  const isLinkActive = (item: MenuItem) => {
+    const path = item.path;
     if (path === '/') return currentPath === '/';
-    if (itemTitle === 'Accounting Ledger') {
+    if (item.title === 'Accounting Ledger') {
       return currentPath === '/accounting' || currentPath.startsWith('/accounting/income') || currentPath === '/accounting/chart-of-accounts';
     }
-    return currentPath === path || currentPath.startsWith(path + '/');
+    if (currentPath === path || currentPath.startsWith(path + '/')) return true;
+    return Boolean(item.submenu?.some((sub) => currentPath === sub.path || currentPath.startsWith(sub.path + '/')));
   };
 
   // Build Breadcrumbs from Path
@@ -507,7 +509,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {visibleMenuItems.map((item) => {
             const hasSub = !!item.submenu;
             const isOpen = activeDropdown === item.title;
-            const active = isLinkActive(item.path, item.title);
+            const active = isLinkActive(item);
 
             return (
               <div key={item.title} className="space-y-1">
@@ -612,7 +614,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               {visibleMenuItems.map((item) => {
                 const hasSub = !!item.submenu;
                 const isOpen = activeDropdown === item.title;
-                const active = isLinkActive(item.path, item.title);
+                const active = isLinkActive(item);
 
                 return (
                   <div key={item.title}>
