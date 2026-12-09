@@ -19,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { apiClient } from '../api/client';
 import { useAuthStore } from '../store/useStore';
 import { useThemeColors } from '../theme';
+import { CompanySignupModal } from '../components/CompanySignupModal';
 
 export const LoginScreen = () => {
   const { colors, isDarkMode } = useThemeColors();
@@ -30,6 +31,7 @@ export const LoginScreen = () => {
   const [error, setError] = useState('');
 
   const [signupModalVisible, setSignupModalVisible] = useState(false);
+  const [companySignupVisible, setCompanySignupVisible] = useState(false);
   const [signupStep, setSignupStep] = useState(1);
   const [signupForm, setSignupForm] = useState({
     firstName: '',
@@ -161,7 +163,7 @@ export const LoginScreen = () => {
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.centerContainer}
         >
-          <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+          <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={true}>
 
             {/* Centered App Header */}
             <View style={styles.header}>
@@ -222,6 +224,26 @@ export const LoginScreen = () => {
                 )}
               </TouchableOpacity>
 
+              <View style={styles.orDividerRow}>
+                <View style={styles.orDividerLine} />
+                <Text style={styles.orDividerText} allowFontScaling={false}>OR</Text>
+                <View style={styles.orDividerLine} />
+              </View>
+
+              <TouchableOpacity
+                style={styles.freeTrialCardBtn}
+                onPress={() => setCompanySignupVisible(true)}
+                activeOpacity={0.85}
+              >
+                <View style={styles.freeTrialBadge}>
+                  <Text style={styles.freeTrialBadgeText} allowFontScaling={false}>14-DAY FREE TRIAL</Text>
+                </View>
+                <Text style={styles.freeTrialTitle} allowFontScaling={false}>Start Free Trial / View Plans</Text>
+                <Text style={styles.freeTrialSub} allowFontScaling={false}>
+                  Sign up for free or choose Monthly ($15) / Yearly ($120)
+                </Text>
+              </TouchableOpacity>
+
               <TouchableOpacity
                 style={styles.signupLinkBtn}
                 onPress={() => setSignupModalVisible(true)}
@@ -232,6 +254,14 @@ export const LoginScreen = () => {
                 </Text>
               </TouchableOpacity>
             </View>
+
+            <CompanySignupModal
+              visible={companySignupVisible}
+              onClose={() => setCompanySignupVisible(false)}
+              onRegistered={(registeredEmail) => {
+                if (registeredEmail) setEmail(registeredEmail);
+              }}
+            />
 
             {/* 3-Step Public Tenant Registration Full-Screen Native Modal */}
             <Modal visible={signupModalVisible} animationType="slide" presentationStyle="fullScreen">
@@ -887,6 +917,57 @@ const getStyles = (colors, isDarkMode) => StyleSheet.create({
     color: '#ffffff',
     fontSize: 14,
     fontWeight: '700',
+  },
+  orDividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 14,
+    marginBottom: 12,
+    gap: 10,
+  },
+  orDividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: isDarkMode ? '#334155' : '#cbd5e1',
+  },
+  orDividerText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: isDarkMode ? '#94a3b8' : '#64748b',
+  },
+  freeTrialCardBtn: {
+    backgroundColor: isDarkMode ? 'rgba(0, 102, 255, 0.14)' : '#eff6ff',
+    borderWidth: 1.5,
+    borderColor: '#0066ff',
+    borderRadius: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+  },
+  freeTrialBadge: {
+    backgroundColor: '#0066ff',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    marginBottom: 4,
+  },
+  freeTrialBadgeText: {
+    color: '#ffffff',
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  freeTrialTitle: {
+    color: isDarkMode ? '#60a5fa' : '#0052cc',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  freeTrialSub: {
+    color: isDarkMode ? '#cbd5e1' : '#475569',
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 2,
+    textAlign: 'center',
   },
   mockSection: {
     marginTop: 16,
