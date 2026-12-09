@@ -3297,10 +3297,24 @@ const SubscriptionInvoicesPage: React.FC = () => {
 // 4d. SUBSCRIPTIONS PAYMENTS LEDGER
 const SubscriptionPaymentsPage: React.FC = () => {
   const { t } = useTranslation();
-  const transactions = [
-    { txId: 'ch_stripe_8820', company: 'Apex Property Management', method: 'Visa ending 4242', amount: 149, date: '2026-07-15 09:12', status: 'Success' },
-    { txId: 'ch_stripe_4112', company: 'Summit Group', method: 'Mastercard ending 9900', amount: 499, date: '2026-07-10 14:02', status: 'Failed' }
-  ];
+  const [transactions, setTransactions] = React.useState<any[]>([]);
+  const [loading, setLoading] = React.useState<boolean>(true);
+
+  React.useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        setLoading(true);
+        const list = await api.saasInvoices.getPaymentHistory();
+        if (active) setTransactions(list);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <div className="space-y-6">
@@ -3310,32 +3324,47 @@ const SubscriptionPaymentsPage: React.FC = () => {
         breadcrumbs={[{ label: t('nav.home'), href: '/' }, { label: t('nav.subscriptions'), href: '/subscriptions/plans' }, { label: t('subscriptionsPage.paymentsBreadcrumb') }]}
       />
       <div className="bg-card border rounded-xl overflow-hidden shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="bg-muted/50 border-b text-muted-foreground font-bold uppercase tracking-wider">
-                <th className="p-4">{t('subscriptionsPage.paymentsTable.transactionId')}</th>
-                <th className="p-4">{t('subscriptionsPage.paymentsTable.company')}</th>
-                <th className="p-4">{t('subscriptionsPage.paymentsTable.paymentMethod')}</th>
-                <th className="p-4">{t('subscriptionsPage.paymentsTable.amount')}</th>
-                <th className="p-4">{t('subscriptionsPage.paymentsTable.processedDate')}</th>
-                <th className="p-4">{t('subscriptionsPage.paymentsTable.status')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y font-medium text-foreground">
-              {transactions.map(tx => (
-                <tr key={tx.txId} className="hover:bg-accent/40 transition">
-                  <td className="p-4 font-mono font-bold text-primary">{tx.txId}</td>
-                  <td className="p-4 font-bold">{tx.company}</td>
-                  <td className="p-4 font-semibold">{tx.method}</td>
-                  <td className="p-4 font-bold">${tx.amount}</td>
-                  <td className="p-4 font-mono text-muted-foreground">{tx.date}</td>
-                  <td className="p-4"><StatusBadge status={tx.status} /></td>
+        {loading ? (
+          <div className="p-6 text-xs text-muted-foreground">Loading SaaS payment history...</div>
+        ) : transactions.length === 0 ? (
+          <div className="p-6 text-xs text-muted-foreground">No subscription payment attempts recorded yet.</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-muted/50 border-b text-muted-foreground font-bold uppercase tracking-wider">
+                  <th className="p-4">{t('subscriptionsPage.paymentsTable.transactionId')}</th>
+                  <th className="p-4">{t('subscriptionsPage.paymentsTable.company')}</th>
+                  <th className="p-4">{t('subscriptionsPage.paymentsTable.paymentMethod')}</th>
+                  <th className="p-4">{t('subscriptionsPage.paymentsTable.amount')}</th>
+                  <th className="p-4">{t('subscriptionsPage.paymentsTable.processedDate')}</th>
+                  <th className="p-4">{t('subscriptionsPage.paymentsTable.status')}</th>
+                  <th className="p-4">Details</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y font-medium text-foreground">
+                {transactions.map((tx: any) => (
+                  <tr key={tx.id} className="hover:bg-accent/40 transition">
+                    <td className="p-4 font-mono font-bold text-primary">{tx.transactionId || tx.id.substring(0, 8).toUpperCase()}</td>
+                    <td className="p-4">
+                      <div className="font-bold">{tx.companyName || 'Pending Signup'}</div>
+                      <div className="text-[11px] text-muted-foreground">{tx.email}</div>
+                    </td>
+                    <td className="p-4 font-semibold">{tx.paymentMethod || 'Authorize.Net'} ({tx.planName})</td>
+                    <td className="p-4 font-bold">${tx.amount}</td>
+                    <td className="p-4 font-mono text-muted-foreground">
+                      {tx.createdAt ? new Date(tx.createdAt).toLocaleString() : 'N/A'}
+                    </td>
+                    <td className="p-4"><StatusBadge status={tx.status} /></td>
+                    <td className="p-4 text-[11px] text-rose-500 max-w-xs truncate" title={tx.failureReason || ''}>
+                      {tx.failureReason || (tx.status === 'PAID' ? 'Verified' : '—')}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

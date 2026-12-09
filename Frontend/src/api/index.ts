@@ -2851,6 +2851,7 @@ export const api = {
           contact: c.contactName,
           email: c.email,
           phone: c.phone,
+          address: c.address || '',
           website: `${c.code.toLowerCase()}.com`,
           status: c.status,
           plan: c.planName,
@@ -2880,6 +2881,7 @@ export const api = {
           contact: c.contactName,
           email: c.email,
           phone: c.phone,
+          address: c.address || '',
           website: `${c.code.toLowerCase()}.com`,
           status: c.status,
           plan: c.planName,
@@ -3052,6 +3054,15 @@ export const api = {
     updateStatus: async (id: string, status: string) => {
       const res: any = await apiClient.put(`/superadmin/invoices/${id}/status`, { status });
       return res.data;
+    },
+    getPaymentHistory: async () => {
+      try {
+        const res: any = await apiClient.get('/superadmin/payment-history');
+        return Array.isArray(res.data) ? res.data : [];
+      } catch (e) {
+        console.error('Payment history fetch failed:', e);
+        return [];
+      }
     },
   },
 
@@ -4256,8 +4267,33 @@ export const api = {
       const res: any = await apiClient.post('/auth/register', data);
       return res.data;
     },
-    createHostedPayment: async (data: { amount: number; planName: string; description?: string; email?: string }) => {
+    createHostedPayment: async (data: {
+      amount: number;
+      planName: string;
+      description?: string;
+      email?: string;
+      companyName?: string;
+      contactName?: string;
+      phone?: string;
+      address?: string;
+    }) => {
       const res: any = await apiClient.post('/auth/create-hosted-payment', data);
+      return res.data;
+    },
+    logPaymentAttempt: async (data: {
+      paymentAttemptId?: string;
+      status: 'FAILED' | 'CANCELLED';
+      failureReason?: string;
+      transactionId?: string;
+      authCode?: string;
+      email?: string;
+      companyName?: string;
+      contactName?: string;
+      phone?: string;
+      address?: string;
+      planName?: string;
+    }) => {
+      const res: any = await apiClient.post('/auth/payment-attempt', data);
       return res.data;
     },
     changePassword: async (data: any) => {

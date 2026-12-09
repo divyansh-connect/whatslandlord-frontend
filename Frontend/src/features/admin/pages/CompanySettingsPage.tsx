@@ -41,6 +41,7 @@ export const CompanySettingsPage: React.FC = () => {
         const res = await api.company.getSettings();
         if (res) {
           if (res.name) setName(res.name);
+          if (res.address !== undefined && res.address !== null) setAddress(res.address);
           if (res.lateFeeGraceDays !== undefined) setLateFeeGraceDays(Number(res.lateFeeGraceDays));
           if (res.lateFeeAmount !== undefined) setLateFeeAmount(Number(res.lateFeeAmount));
           if (res.lateFeeType) setLateFeeType(res.lateFeeType);

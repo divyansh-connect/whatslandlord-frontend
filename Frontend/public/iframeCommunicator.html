@@ -4,11 +4,24 @@
     <title>IFrame Communicator</title>
     <script type="text/javascript">
         function callParentFunction(str) {
-            if (window.parent && window.parent.parent && window.parent.parent.AuthorizeNetIFrame) {
-                window.parent.parent.AuthorizeNetIFrame.onReceiveCommunication(str);
-            } else if (window.parent && window.parent.postMessage) {
-                window.parent.postMessage(str, "*");
-            }
+            if (!str) return;
+            try {
+                if (window.parent && window.parent.parent && window.parent.parent.AuthorizeNetIFrame) {
+                    window.parent.parent.AuthorizeNetIFrame.onReceiveCommunication(str);
+                    return;
+                }
+            } catch (err) {}
+            try {
+                if (window.parent && window.parent.parent && window.parent.parent.postMessage) {
+                    window.parent.parent.postMessage(str, "*");
+                    return;
+                }
+            } catch (err) {}
+            try {
+                if (window.parent && window.parent.postMessage) {
+                    window.parent.postMessage(str, "*");
+                }
+            } catch (err) {}
         }
 
         function receiveMessage(e) {
@@ -19,6 +32,11 @@
 
         if (window.addEventListener) {
             window.addEventListener("message", receiveMessage, false);
+            window.addEventListener("hashchange", function () {
+                if (window.location.hash && window.location.hash.length > 1) {
+                    callParentFunction(window.location.hash.substring(1));
+                }
+            }, false);
         } else if (window.attachEvent) {
             window.attachEvent("onmessage", receiveMessage);
         }

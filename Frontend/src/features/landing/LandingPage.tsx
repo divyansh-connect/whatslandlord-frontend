@@ -86,6 +86,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState('');
   const [formError, setFormError] = useState('');
 
   const handleCloseModal = () => {
@@ -95,6 +96,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
     setEmail('');
     setPassword('');
     setPhone('');
+    setAddress('');
     setFormError('');
     setCheckoutStep('form');
   };
@@ -103,19 +105,26 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
   const [isHostedModalOpen, setIsHostedModalOpen] = useState(false);
   const [hostedToken, setHostedToken] = useState('');
   const [hostedUrl, setHostedUrl] = useState('');
+  const [hostedEnvironment, setHostedEnvironment] = useState('');
+  const [paymentAttemptId, setPaymentAttemptId] = useState('');
 
   const handleCheckoutSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
+    if (!companyName.trim() || !fullName.trim() || !email.trim() || !phone.trim() || !address.trim() || !password) {
+      setFormError('Please fill in all required fields including phone number and address.');
+      return;
+    }
     setCheckoutStep('loading');
     try {
       if (selectedCheckoutPlan?.price === 0 || selectedCheckoutPlan?.name?.toLowerCase().includes('trial') || selectedCheckoutPlan?.name?.toLowerCase().includes('free')) {
         // Direct registration for Free Trial ($0)
         await api.auth.register({
-          name: companyName,
-          contactName: fullName,
-          email,
-          phone,
+          name: companyName.trim(),
+          contactName: fullName.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+          address: address.trim(),
           password,
           planName: selectedCheckoutPlan?.name || '14-Day Free Trial',
           price: 0,
@@ -129,22 +138,30 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
           setEmail('');
           setPassword('');
           setPhone('');
+          setAddress('');
           navigate('/login');
         }, 1500);
         return;
       }
 
       // 1. Request Hosted Token from Backend for Paid Plans
+      const selectedPlanLabel = selectedCheckoutPlan?.name || 'Monthly Plan';
       const hostedData = await api.auth.createHostedPayment({
         amount: selectedCheckoutPlan?.price || 15,
-        planName: `${selectedCheckoutPlan?.name} Plan`,
-        description: `SaaS Plan Subscription (${selectedCheckoutPlan?.name}) for ${companyName}`,
+        planName: selectedPlanLabel,
+        description: `SaaS Plan Subscription (${selectedPlanLabel}) for ${companyName.trim()}`,
         email: email.trim(),
+        companyName: companyName.trim(),
+        contactName: fullName.trim(),
+        phone: phone.trim(),
+        address: address.trim(),
       });
 
       if (hostedData && hostedData.token) {
         setHostedToken(hostedData.token);
         if (hostedData.hostedUrl) setHostedUrl(hostedData.hostedUrl);
+        setHostedEnvironment(hostedData.environment || '');
+        setPaymentAttemptId(hostedData.paymentAttemptId || '');
         setCheckoutStep('form');
         setIsHostedModalOpen(true);
       } else {
@@ -152,24 +169,27 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
       }
     } catch (err: any) {
       setCheckoutStep('form');
-      setFormError(err.message || 'Payment initiation failed. Please try again.');
+      setFormError(err?.response?.data?.message || err.message || 'Payment initiation failed. Please try again.');
     }
   };
 
-  const handleHostedSuccess = async (txData: { transactionId: string }) => {
+  const handleHostedSuccess = async (txData: { transactionId: string; authCode?: string }) => {
     setIsHostedModalOpen(false);
     setCheckoutStep('loading');
     try {
-      // 2. Complete Account Registration & Activation ONLY after successful payment
+      // 2. Complete Account Registration & Activation ONLY after verified payment
       await api.auth.register({
-        name: companyName,
-        contactName: fullName,
-        email,
-        phone,
+        name: companyName.trim(),
+        contactName: fullName.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        address: address.trim(),
         password,
-        planName: `${selectedCheckoutPlan?.name} Plan`,
+        planName: selectedCheckoutPlan?.name || 'Monthly Plan',
         price: selectedCheckoutPlan?.price || 15,
         transactionId: txData.transactionId,
+        authCode: txData.authCode,
+        paymentAttemptId: paymentAttemptId || undefined,
       });
       setCheckoutStep('success');
       setTimeout(() => {
@@ -180,12 +200,49 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
         setEmail('');
         setPassword('');
         setPhone('');
+        setAddress('');
+        setPaymentAttemptId('');
         navigate('/login');
       }, 1500);
     } catch (err: any) {
       setCheckoutStep('form');
-      setFormError('Account registration failed post-payment. Please contact support.');
+      setFormError(err?.response?.data?.message || err?.message || 'Payment verification or account registration failed.');
     }
+  };
+
+  const handleHostedCancel = () => {
+    setIsHostedModalOpen(false);
+    api.auth
+      .logPaymentAttempt({
+        paymentAttemptId: paymentAttemptId || undefined,
+        status: 'CANCELLED',
+        failureReason: 'User cancelled Authorize.Net checkout.',
+        email: email.trim(),
+        companyName: companyName.trim(),
+        contactName: fullName.trim(),
+        phone: phone.trim(),
+        address: address.trim(),
+        planName: selectedCheckoutPlan?.name || 'Monthly Plan',
+      })
+      .catch(() => {});
+  };
+
+  const handleHostedFailure = (err: string, transactionId?: string) => {
+    setFormError(err);
+    api.auth
+      .logPaymentAttempt({
+        paymentAttemptId: paymentAttemptId || undefined,
+        status: 'FAILED',
+        failureReason: err,
+        transactionId,
+        email: email.trim(),
+        companyName: companyName.trim(),
+        contactName: fullName.trim(),
+        phone: phone.trim(),
+        address: address.trim(),
+        planName: selectedCheckoutPlan?.name || 'Monthly Plan',
+      })
+      .catch(() => {});
   };
 
   return (
@@ -336,7 +393,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
         >
           <div 
             onClick={(e) => e.stopPropagation()}
-            className="bg-white border border-[#d2e4f7] rounded-3xl p-8 max-w-md w-full space-y-6 shadow-2xl relative text-[#0f172a]"
+            className="bg-white border border-[#d2e4f7] rounded-3xl p-8 max-w-md w-full max-h-[90vh] overflow-y-auto space-y-6 shadow-2xl relative text-[#0f172a]"
           >
             <button 
               onClick={handleCloseModal}
@@ -408,6 +465,28 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
                   />
                 </div>
                 <div>
+                  <label className="block text-slate-600 mb-1 font-bold">Phone Number</label>
+                  <input 
+                    type="tel" 
+                    required 
+                    placeholder="E.g. (555) 123-4567" 
+                    value={phone} 
+                    onChange={e => setPhone(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#d2e4f7] bg-[#f8fafc] text-[#0f172a] focus:outline-none focus:border-[#0066ff]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 mb-1 font-bold">Address</label>
+                  <input 
+                    type="text" 
+                    required 
+                    placeholder="E.g. 123 Main St, Suite 200, New York, NY" 
+                    value={address} 
+                    onChange={e => setAddress(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#d2e4f7] bg-[#f8fafc] text-[#0f172a] focus:outline-none focus:border-[#0066ff]"
+                  />
+                </div>
+                <div>
                   <label className="block text-slate-600 mb-1 font-bold">Password</label>
                   <input 
                     type="password" 
@@ -433,14 +512,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
       {/* Authorize.Net Accept Hosted Iframe Modal */}
       <AcceptHostedModal
         isOpen={isHostedModalOpen}
-        onClose={() => setIsHostedModalOpen(false)}
+        onClose={handleHostedCancel}
         token={hostedToken}
         hostedUrl={hostedUrl}
+        environment={hostedEnvironment}
         planName={selectedCheckoutPlan?.name || 'SaaS Subscription'}
         amount={selectedCheckoutPlan?.price || 15}
         onSuccess={handleHostedSuccess}
-        onCancel={() => setIsHostedModalOpen(false)}
-        onFailure={(err) => setFormError(err)}
+        onCancel={handleHostedCancel}
+        onFailure={handleHostedFailure}
       />
 
       {/* --- EXACT MATCH FOOTER FROM USER SCREENSHOT (ZERO CLICKABLE LINKS) --- */}
