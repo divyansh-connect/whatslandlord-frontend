@@ -146,7 +146,10 @@ export const useAuthStore = create((set, get) => ({
           role: apiUser.roleName,
           isPrimary: apiUser.isPrimary,
           permissions: apiUser.permissions,
+          companyId: apiUser.companyId || apiUser.company?.id || null,
           companyName: apiUser.companyName || apiUser.company?.name || 'Divine Properties',
+          planName: apiUser.planName || null,
+          planType: apiUser.planType || null,
           token: token,
           refreshToken: refreshToken,
         };

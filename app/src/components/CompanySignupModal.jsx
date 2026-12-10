@@ -65,22 +65,34 @@ const escapeHtmlAttr = (val) =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
 
+const getApiOrigin = () => {
+  const apiUrl = process.env.EXPO_PUBLIC_API_URL || 'https://whatslandlord-backend-production.up.railway.app/api/v1';
+  return apiUrl.replace(/\/api\/v1\/?$/, '');
+};
+
 const buildHostedFormHtml = (hostedUrl, token) => `<!DOCTYPE html>
 <html>
   <head>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
     <style>
-      body {
+      html, body {
         margin: 0;
-        padding: 24px 16px;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        padding: 0;
+        width: 100%;
+        height: 100%;
         background: #ffffff;
-        color: #0f172a;
+        overflow: hidden;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      #loader {
+        position: fixed;
+        inset: 0;
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        min-height: 70vh;
+        background: #ffffff;
+        z-index: 10;
       }
       .spinner {
         width: 32px;
@@ -93,12 +105,21 @@ const buildHostedFormHtml = (hostedUrl, token) => `<!DOCTYPE html>
       }
       @keyframes spin { to { transform: rotate(360deg); } }
       p { font-size: 13px; color: #475569; font-weight: 600; margin: 0; text-align: center; }
+      iframe {
+        width: 100%;
+        height: 100%;
+        border: 0;
+        display: block;
+      }
     </style>
   </head>
   <body>
-    <div class="spinner"></div>
-    <p>Connecting to Authorize.Net Secure Payment...</p>
-    <form id="authNetHostedForm" method="POST" action="${escapeHtmlAttr(hostedUrl)}">
+    <div id="loader">
+      <div class="spinner"></div>
+      <p>Connecting to Authorize.Net Secure Payment...</p>
+    </div>
+    <iframe id="authMobileFrame" name="auth_mobile_iframe" title="Authorize.Net Payment"></iframe>
+    <form id="authNetHostedForm" method="POST" action="${escapeHtmlAttr(hostedUrl)}" target="auth_mobile_iframe" style="display:none;">
       <input type="hidden" name="token" value="${escapeHtmlAttr(token)}" />
     </form>
     <script>
@@ -116,8 +137,17 @@ const buildHostedFormHtml = (hostedUrl, token) => `<!DOCTYPE html>
           }
         }
       });
+      var frame = document.getElementById('authMobileFrame');
+      frame.addEventListener('load', function () {
+        var l = document.getElementById('loader');
+        if (l) l.style.display = 'none';
+      });
       setTimeout(function () {
         document.getElementById('authNetHostedForm').submit();
+        setTimeout(function () {
+          var l = document.getElementById('loader');
+          if (l) l.style.display = 'none';
+        }, 2500);
       }, 100);
     </script>
   </body>
@@ -321,6 +351,7 @@ export const CompanySignupModal = ({ visible, onClose, onRegistered }) => {
         contactName: fullName.trim(),
         phone: phone.trim(),
         address: address.trim(),
+        platform: 'mobile',
       });
 
       const hostedData = hostedRes?.data || hostedRes;
@@ -730,12 +761,16 @@ export const CompanySignupModal = ({ visible, onClose, onRegistered }) => {
                   </View>
                 )}
                 <WebView
-                  source={{ html: buildHostedFormHtml(hostedUrl, hostedToken), baseUrl: 'https://whatslandlord.app' }}
+                  source={{ html: buildHostedFormHtml(hostedUrl, hostedToken), baseUrl: getApiOrigin() }}
                   onMessage={handleWebViewMessage}
                   onNavigationStateChange={(navState) => {
-                    if (navState?.url && navState.url.includes('action=')) {
-                      const idx = navState.url.indexOf('action=');
-                      handleWebViewMessage({ nativeEvent: { data: navState.url.slice(idx) } });
+                    if (navState?.url) {
+                      if (navState.url.includes('action=cancel') || navState.url.includes('/hosted-return?action=cancel')) {
+                        handleWebViewMessage({ nativeEvent: { data: 'action=cancel' } });
+                      } else if (navState.url.includes('action=')) {
+                        const idx = navState.url.indexOf('action=');
+                        handleWebViewMessage({ nativeEvent: { data: navState.url.slice(idx) } });
+                      }
                     }
                   }}
                   injectedJavaScript={INJECTED_BRIDGE_JS}

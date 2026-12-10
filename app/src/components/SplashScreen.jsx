@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { StyleSheet, View, Text, Animated, Easing, Image } from 'react-native';
+import { StyleSheet, View, Text, Animated, Easing, Image, ImageBackground } from 'react-native';
 import { useThemeColors } from '../theme';
 
 export const SplashScreen = ({ onFinish }) => {
@@ -50,26 +50,37 @@ export const SplashScreen = ({ onFinish }) => {
   }, []);
 
   return (
-    <View style={styles.container}>
-      <Animated.View style={[styles.content, { opacity: fadeAnim, transform: [{ scale: scaleAnim }] }]}>
-        <View style={styles.logoCircle}>
-          <Image
-            source={require('../../assets/luxury_apartment_login_bg.png')}
-            style={styles.logoImage}
-            resizeMode="cover"
-          />
-        </View>
-        <Text style={styles.brandTitle} allowFontScaling={false}>WhatsLandlord</Text>
-        <Text style={styles.brandSubtitle} allowFontScaling={false}>Management Platform</Text>
-      </Animated.View>
-    </View>
+    <ImageBackground
+      source={require('../../assets/luxury_apartment_login_bg.png')}
+      style={styles.container}
+      resizeMode="cover"
+    >
+      <View style={styles.overlay}>
+        <Animated.View style={[styles.content, { opacity: fadeAnim, transform: [{ scale: scaleAnim }] }]}>
+          <View style={styles.logoCircle}>
+            <Image
+              source={require('../../assets/luxury_apartment_login_bg.png')}
+              style={styles.logoImage}
+              resizeMode="cover"
+            />
+          </View>
+          <Text style={styles.brandTitle} allowFontScaling={false}>WhatsLandlord</Text>
+          <Text style={styles.brandSubtitle} allowFontScaling={false}>Management Platform</Text>
+        </Animated.View>
+      </View>
+    </ImageBackground>
   );
 };
 
 const getStyles = (colors, isDarkMode) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background,
+    width: '100%',
+    height: '100%',
+  },
+  overlay: {
+    flex: 1,
+    backgroundColor: isDarkMode ? 'rgba(15, 23, 42, 0.72)' : 'rgba(255, 255, 255, 0.45)',
     justifyContent: 'center',
     alignItems: 'center',
   },
