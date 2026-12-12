@@ -51,7 +51,7 @@ export const AcceptHostedModal: React.FC<AcceptHostedModalProps> = ({
     if (isOpen) {
       handledRef.current = false;
       setErrorMessage('');
-      setIframeHeight(480);
+      setIframeHeight(620);
       if (!token) {
         setPaymentState('failed');
         setErrorMessage('Authorize.Net payment session token is missing. Please try again.');
@@ -76,7 +76,7 @@ export const AcceptHostedModal: React.FC<AcceptHostedModalProps> = ({
         const params = new URLSearchParams(data);
         const h = parseInt(params.get('height') || '', 10);
         if (!isNaN(h) && h > 200) {
-          setIframeHeight(Math.min(Math.max(h + 24, 420), 680));
+          setIframeHeight(Math.max(h + 32, 560));
         }
         return;
       }
@@ -168,10 +168,10 @@ export const AcceptHostedModal: React.FC<AcceptHostedModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[110] bg-slate-950/70 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-3xl w-full max-w-lg max-h-[92vh] shadow-2xl overflow-hidden flex flex-col transition-all duration-300">
+    <div className="fixed inset-0 z-[110] bg-slate-950/70 backdrop-blur-md flex items-center justify-center p-2 sm:p-4">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-3xl w-full max-w-3xl max-h-[94vh] shadow-2xl overflow-hidden flex flex-col transition-all duration-300">
         {/* Header */}
-        <div className="bg-slate-900 text-white p-5 flex justify-between items-center border-b border-slate-800 shrink-0">
+        <div className="bg-slate-900 text-white px-5 py-3.5 flex justify-between items-center border-b border-slate-800 shrink-0">
           <div className="flex items-center space-x-3">
             <div className="w-9 h-9 rounded-xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400">
               <ShieldCheck className="w-5 h-5" />
@@ -224,7 +224,7 @@ export const AcceptHostedModal: React.FC<AcceptHostedModalProps> = ({
         </div>
 
         {/* Content Body */}
-        <div className="p-5 overflow-y-auto">
+        <div className="p-2 sm:p-4 overflow-y-auto flex-1">
           {paymentState === 'processing' && (
             <div className="py-12 flex flex-col items-center justify-center space-y-4 text-center">
               <Loader2 className="w-12 h-12 text-blue-500 animate-spin" />
@@ -296,8 +296,8 @@ export const AcceptHostedModal: React.FC<AcceptHostedModalProps> = ({
               <iframe
                 name="add_payment_iframe"
                 title="AuthorizeNetHostedForm"
-                style={{ height: `${iframeHeight}px` }}
-                className="w-full rounded-2xl border border-slate-200 dark:border-white/10 bg-white transition-all"
+                style={{ height: `${iframeHeight}px`, minWidth: '100%' }}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white transition-all block"
                 frameBorder="0"
               />
             </div>
