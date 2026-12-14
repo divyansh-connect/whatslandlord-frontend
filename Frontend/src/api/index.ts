@@ -2843,22 +2843,38 @@ export const api = {
     getAll: async () => {
       try {
         const res: any = await apiClient.get('/superadmin/companies');
-        return (res.data || []).map((c: any) => ({
-          id: c.id,
-          name: c.name,
-          businessName: `${c.name} Inc`,
-          code: c.code,
-          contact: c.contactName,
-          email: c.email,
-          phone: c.phone,
-          address: c.address || '',
-          website: `${c.code.toLowerCase()}.com`,
-          status: c.status,
-          plan: c.planName,
-          cycle: 'Monthly',
-          storage: c.storageUsed || '0.0 GB',
-          date: c.createdAt ? c.createdAt.split('T')[0] : '',
-        }));
+        return (res.data || []).map((c: any) => {
+          const pName = (c.planName || '').toLowerCase();
+          const pType = (c.planType || '').toUpperCase();
+          const cycle =
+            pType === 'FREE_TRIAL' || pName.includes('trial') || pName.includes('free')
+              ? '14-Day Trial'
+              : pType === 'YEARLY' || pName.includes('year') || pName.includes('annual')
+              ? 'Yearly'
+              : 'Monthly';
+          return {
+            id: c.id,
+            name: c.name,
+            code: c.code,
+            contact: c.contactName,
+            email: c.email,
+            phone: c.phone || '',
+            address: c.address || '',
+            status: c.status,
+            plan: c.planName,
+            planType: c.planType || '',
+            cycle,
+            trialEndsAt: c.trialEndsAt ? c.trialEndsAt.split('T')[0] : '',
+            planEndsAt: c.planEndsAt ? c.planEndsAt.split('T')[0] : '',
+            date: c.createdAt ? c.createdAt.split('T')[0] : '',
+            usersCount: c._count?.users ?? c.users?.length ?? 0,
+            portalUsersCount: c._count?.portalUsers ?? 0,
+            propertiesCount: c._count?.properties ?? 0,
+            tenantsCount: c._count?.tenants ?? 0,
+            ownersCount: c._count?.owners ?? 0,
+            invoicesCount: c._count?.invoices ?? c.invoices?.length ?? 0,
+          };
+        });
       } catch (e) {
         console.error('Companies fetch failed:', e);
         return [];
@@ -2873,23 +2889,35 @@ export const api = {
         const res: any = await apiClient.get(`/superadmin/companies/${id}`);
         const c = res.data;
         if (!c) return null;
+        const pName = (c.planName || '').toLowerCase();
+        const pType = (c.planType || '').toUpperCase();
+        const cycle =
+          pType === 'FREE_TRIAL' || pName.includes('trial') || pName.includes('free')
+            ? '14-Day Trial'
+            : pType === 'YEARLY' || pName.includes('year') || pName.includes('annual')
+            ? 'Yearly'
+            : 'Monthly';
         return {
           id: c.id,
           name: c.name,
-          businessName: `${c.name} Inc`,
           code: c.code,
           contact: c.contactName,
           email: c.email,
-          phone: c.phone,
+          phone: c.phone || '',
           address: c.address || '',
-          website: `${c.code.toLowerCase()}.com`,
           status: c.status,
           plan: c.planName,
-          cycle: 'Monthly',
-          storage: c.storageUsed || '0.0 GB',
+          planType: c.planType || '',
+          cycle,
+          trialEndsAt: c.trialEndsAt ? c.trialEndsAt.split('T')[0] : '',
+          planEndsAt: c.planEndsAt ? c.planEndsAt.split('T')[0] : '',
           date: c.createdAt ? c.createdAt.split('T')[0] : '',
-          usersCount: c.users?.length || 0,
-          invoicesCount: c.invoices?.length || 0,
+          usersCount: c._count?.users ?? c.users?.length ?? 0,
+          portalUsersCount: c._count?.portalUsers ?? 0,
+          propertiesCount: c._count?.properties ?? 0,
+          tenantsCount: c._count?.tenants ?? 0,
+          ownersCount: c._count?.owners ?? 0,
+          invoicesCount: c._count?.invoices ?? c.invoices?.length ?? 0,
           users: c.users || [],
           invoices: c.invoices || [],
         };
@@ -3109,11 +3137,18 @@ export const api = {
           totalCompanies: 0,
           activeCompanies: 0,
           totalUsers: 0,
+          activeUsers: 0,
           totalPlans: 0,
           totalInvoices: 0,
           totalArr: 0,
+          newCompaniesThisMonth: 0,
+          newUsersThisWeek: 0,
           monthlyGrowth: '0%',
-          storageUsed: '0 GB',
+          retentionRate: '0%',
+          activeSubscriptions: 0,
+          planDistribution: [],
+          revenueSeries: [],
+          growthSeries: [],
         };
       }
     },

@@ -2241,7 +2241,9 @@ const CompaniesPage: React.FC = () => {
                       >
                         {c.name}
                       </div>
-                      <div className="text-[10px] text-muted-foreground font-semibold">{c.businessName}</div>
+                      {c.address ? (
+                        <div className="text-[10px] text-muted-foreground font-semibold">{c.address}</div>
+                      ) : null}
                     </td>
                     <td className="p-4 font-mono font-bold text-foreground/80">{c.code}</td>
                     <td className="p-4">
@@ -2432,11 +2434,11 @@ const EditCompanyPage: React.FC = () => {
   const [company, setCompany] = React.useState<any>(null);
 
   const [name, setName] = React.useState('');
-  const [businessName, setBusinessName] = React.useState('');
   const [code, setCode] = React.useState('');
   const [contact, setContact] = React.useState('');
   const [email, setEmail] = React.useState('');
   const [phone, setPhone] = React.useState('');
+  const [address, setAddress] = React.useState('');
   const [plan, setPlan] = React.useState('');
 
   const searchParams = new URLSearchParams(window.location.search);
@@ -2450,11 +2452,11 @@ const EditCompanyPage: React.FC = () => {
           if (data) {
             setCompany(data);
             setName(data.name || '');
-            setBusinessName(data.businessName || '');
             setCode(data.code || '');
             setContact(data.contact || '');
             setEmail(data.email || '');
             setPhone(data.phone || '');
+            setAddress(data.address || '');
             setPlan(data.plan || '');
           }
         })
@@ -2472,11 +2474,11 @@ const EditCompanyPage: React.FC = () => {
 
     try {
       await api.companies.update(companyId, {
-        name,
-        code: code.toUpperCase(),
-        contactName: contact,
-        email,
-        phone,
+        name: name.trim(),
+        code: code.trim().toUpperCase(),
+        contactName: contact.trim(),
+        phone: phone.trim(),
+        address: address.trim(),
         planName: plan,
       });
 
@@ -2524,10 +2526,6 @@ const EditCompanyPage: React.FC = () => {
             <input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Enter company name" className="w-full text-xs font-semibold p-2.5 rounded-lg border bg-secondary focus:ring-1 focus:ring-primary focus:outline-none" />
           </div>
           <div className="space-y-1">
-            <label className="text-[10px] font-extrabold uppercase text-muted-foreground">{t('newCompanyPage.businessName')}</label>
-            <input value={businessName} onChange={(e) => setBusinessName(e.target.value)} placeholder="Enter business name" className="w-full text-xs font-semibold p-2.5 rounded-lg border bg-secondary focus:ring-1 focus:ring-primary focus:outline-none" />
-          </div>
-          <div className="space-y-1">
             <label className="text-[10px] font-extrabold uppercase text-muted-foreground">{t('newCompanyPage.companyCode')}</label>
             <input value={code} onChange={(e) => setCode(e.target.value)} required maxLength={5} placeholder="APEX" className="w-full text-xs font-semibold p-2.5 rounded-lg border bg-secondary uppercase focus:ring-1 focus:ring-primary focus:outline-none" />
           </div>
@@ -2536,25 +2534,53 @@ const EditCompanyPage: React.FC = () => {
             <input value={contact} onChange={(e) => setContact(e.target.value)} required placeholder="Sarah Davis" className="w-full text-xs font-semibold p-2.5 rounded-lg border bg-secondary focus:ring-1 focus:ring-primary focus:outline-none" />
           </div>
           <div className="space-y-1">
-            <label className="text-[10px] font-extrabold uppercase text-muted-foreground">{t('newCompanyPage.emailAddress')}</label>
-            <input value={email} onChange={(e) => setEmail(e.target.value)} required type="email" placeholder="sarah@apexpm.com" className="w-full text-xs font-semibold p-2.5 rounded-lg border bg-secondary focus:ring-1 focus:ring-primary focus:outline-none" />
+            <label className="text-[10px] font-extrabold uppercase text-muted-foreground">{t('newCompanyPage.phoneNumber')}</label>
+            <input value={phone} onChange={(e) => setPhone(e.target.value)} required placeholder="555-0199" className="w-full text-xs font-semibold p-2.5 rounded-lg border bg-secondary focus:ring-1 focus:ring-primary focus:outline-none" />
+          </div>
+          <div className="space-y-1 md:col-span-2">
+            <label className="text-[10px] font-extrabold uppercase text-muted-foreground">Address</label>
+            <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Enter company address" className="w-full text-xs font-semibold p-2.5 rounded-lg border bg-secondary focus:ring-1 focus:ring-primary focus:outline-none" />
           </div>
           <div className="space-y-1">
-            <label className="text-[10px] font-extrabold uppercase text-muted-foreground">{t('newCompanyPage.phoneNumber')}</label>
-            <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="555-0199" className="w-full text-xs font-semibold p-2.5 rounded-lg border bg-secondary focus:ring-1 focus:ring-primary focus:outline-none" />
+            <label className="text-[10px] font-extrabold uppercase text-muted-foreground">{t('newCompanyPage.emailAddress')}</label>
+            <input
+              value={email}
+              disabled
+              readOnly
+              type="email"
+              className="w-full text-xs font-semibold p-2.5 rounded-lg border bg-muted text-muted-foreground cursor-not-allowed opacity-80 focus:outline-none"
+            />
+            <p className="text-[10px] text-muted-foreground">Email cannot be edited (used for account login).</p>
           </div>
           <div className="space-y-1">
             <label className="text-[10px] font-extrabold uppercase text-muted-foreground">{t('newCompanyPage.subscriptionPlan')}</label>
             <select value={plan} onChange={(e) => setPlan(e.target.value)} className="w-full text-xs font-semibold p-2.5 rounded-lg border bg-secondary focus:ring-1 focus:ring-primary focus:outline-none">
               {plans.length > 0 ? (
-                plans.map((p: any) => (
-                  <option key={p.id} value={p.name}>{p.name} (${p.price}/mo)</option>
-                ))
+                <>
+                  {plan && !plans.some((p: any) => p.name === plan) && (
+                    <option value={plan}>{plan}</option>
+                  )}
+                  {plans.map((p: any) => {
+                    const pNameLower = (p.name || '').toLowerCase();
+                    const priceLabel =
+                      Number(p.price) === 0 || pNameLower.includes('trial') || pNameLower.includes('free')
+                        ? 'Free'
+                        : pNameLower.includes('year') || pNameLower.includes('annual')
+                        ? `$${p.price}/yr`
+                        : `$${p.price}/mo`;
+                    return (
+                      <option key={p.id} value={p.name}>{p.name} ({priceLabel})</option>
+                    );
+                  })}
+                </>
               ) : (
                 <>
-                  <option value="Pro Plan">Pro Plan</option>
-                  <option value="Starter Plan">Starter Plan</option>
-                  <option value="Enterprise SaaS">Enterprise SaaS</option>
+                  {plan && !['14-Day Free Trial', 'Monthly Plan', 'Yearly Plan'].includes(plan) && (
+                    <option value={plan}>{plan}</option>
+                  )}
+                  <option value="14-Day Free Trial">14-Day Free Trial (Free)</option>
+                  <option value="Monthly Plan">Monthly Plan ($15/mo)</option>
+                  <option value="Yearly Plan">Yearly Plan ($120/yr)</option>
                 </>
               )}
             </select>
@@ -2610,6 +2636,8 @@ const CompanyDetailsPage: React.FC = () => {
   }
 
   const c = company;
+  const paidInvoices = (c.invoices || []).filter((inv: any) => inv.status === 'Paid');
+  const paidRevenue = paidInvoices.reduce((sum: number, inv: any) => sum + (Number(inv.amount) || 0), 0);
 
   return (
     <div className="space-y-6">
@@ -2621,31 +2649,43 @@ const CompanyDetailsPage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="bg-card border rounded-xl p-6 shadow-sm space-y-4 lg:col-span-2">
           <h2 className="text-sm font-extrabold uppercase tracking-wide border-b pb-2">{t('companyViews.opsInfo')}</h2>
-          <div className="grid grid-cols-2 gap-4 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
             <div>
               <span className="text-muted-foreground font-semibold">{t('companyViews.companyName')}</span>
               <p className="font-bold text-sm">{c.name}</p>
             </div>
             <div>
-              <span className="text-muted-foreground font-semibold">{t('companyViews.legalEntity')}</span>
-              <p className="font-bold text-sm">{c.businessName || `${c.name} Inc`}</p>
+              <span className="text-muted-foreground font-semibold">Company Code</span>
+              <p className="font-bold text-sm font-mono">{c.code || '—'}</p>
+            </div>
+            <div>
+              <span className="text-muted-foreground font-semibold">Contact Name</span>
+              <p className="font-bold text-sm">{c.contact || '—'}</p>
             </div>
             <div>
               <span className="text-muted-foreground font-semibold">{t('companyViews.contactEmail')}</span>
-              <p className="font-bold text-sm">{c.email}</p>
+              <p className="font-bold text-sm">{c.email || '—'}</p>
             </div>
             <div>
               <span className="text-muted-foreground font-semibold">{t('companyViews.phone')}</span>
-              <p className="font-bold text-sm">{c.phone}</p>
+              <p className="font-bold text-sm">{c.phone || '—'}</p>
+            </div>
+            <div>
+              <span className="text-muted-foreground font-semibold">Address</span>
+              <p className="font-bold text-sm">{c.address || '—'}</p>
+            </div>
+            <div>
+              <span className="text-muted-foreground font-semibold">Account Status</span>
+              <div className="mt-1"><StatusBadge status={c.status} /></div>
             </div>
             <div>
               <span className="text-muted-foreground font-semibold">{t('companyViews.dateRegistered')}</span>
-              <p className="font-bold text-sm font-mono">{c.date}</p>
+              <p className="font-bold text-sm font-mono">{c.date || '—'}</p>
             </div>
           </div>
         </div>
         <div className="bg-card border rounded-xl p-6 shadow-sm space-y-4">
-          <h2 className="text-sm font-extrabold uppercase tracking-wide border-b pb-2">{t('companyViews.subAndLimits')}</h2>
+          <h2 className="text-sm font-extrabold uppercase tracking-wide border-b pb-2">Subscription &amp; Live Counts</h2>
           <div className="space-y-3 text-xs">
             <div className="flex justify-between items-center">
               <span className="text-muted-foreground font-semibold">{t('companyViews.activePlan')}</span>
@@ -2653,18 +2693,35 @@ const CompanyDetailsPage: React.FC = () => {
             </div>
             <div className="flex justify-between items-center">
               <span className="text-muted-foreground font-semibold">{t('companyViews.billingPeriod')}</span>
-              <span className="font-bold">{c.cycle || 'Monthly'}</span>
+              <span className="font-bold">{c.cycle}</span>
+            </div>
+            {(c.planEndsAt || c.trialEndsAt) && (
+              <div className="flex justify-between items-center">
+                <span className="text-muted-foreground font-semibold">
+                  {c.trialEndsAt && c.cycle === '14-Day Trial' ? 'Trial Ends' : 'Plan Ends'}
+                </span>
+                <span className="font-bold font-mono">{c.planEndsAt || c.trialEndsAt}</span>
+              </div>
+            )}
+            <div className="flex justify-between items-center border-t pt-3">
+              <span className="text-muted-foreground font-semibold">Company Team Users</span>
+              <span className="font-bold">{c.usersCount ?? 0}</span>
             </div>
             <div className="flex justify-between items-center">
-              <span className="text-muted-foreground font-semibold">{t('companyViews.storageCapacity')}</span>
-              <span className="font-bold">{c.storage || '1.2 GB'} / 50 GB Used</span>
-            </div>
-            <div className="w-full bg-secondary h-2 rounded-full overflow-hidden">
-              <div className="bg-primary h-full rounded-full" style={{ width: '2.4%' }} />
+              <span className="text-muted-foreground font-semibold">Properties</span>
+              <span className="font-bold">{c.propertiesCount ?? 0}</span>
             </div>
             <div className="flex justify-between items-center">
-              <span className="text-muted-foreground font-semibold">{t('companyViews.userSeats')}</span>
-              <span className="font-bold">{c.usersCount || c.users?.length || 1} / 25 Registered</span>
+              <span className="text-muted-foreground font-semibold">Tenants</span>
+              <span className="font-bold">{c.tenantsCount ?? 0}</span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="text-muted-foreground font-semibold">Owners</span>
+              <span className="font-bold">{c.ownersCount ?? 0}</span>
+            </div>
+            <div className="flex justify-between items-center border-t pt-3">
+              <span className="text-muted-foreground font-semibold">Paid SaaS Revenue</span>
+              <span className="font-extrabold text-emerald-600">${paidRevenue.toLocaleString()} ({paidInvoices.length})</span>
             </div>
           </div>
         </div>
@@ -3294,70 +3351,233 @@ const SubscriptionInvoicesPage: React.FC = () => {
   );
 };
 
-// 4d. SUBSCRIPTIONS PAYMENTS LEDGER
+// 4d. PLATFORM PAYMENTS & SUBSCRIPTION HISTORY LEDGER
 const SubscriptionPaymentsPage: React.FC = () => {
-  const { t } = useTranslation();
   const [transactions, setTransactions] = React.useState<any[]>([]);
   const [loading, setLoading] = React.useState<boolean>(true);
+  const [statusFilter, setStatusFilter] = React.useState<'ALL' | 'PAID' | 'FAILED' | 'CANCELLED' | 'INITIATED'>('ALL');
+  const [searchQuery, setSearchQuery] = React.useState<string>('');
+
+  const fetchPaymentHistory = React.useCallback(async () => {
+    try {
+      setLoading(true);
+      const list = await api.saasInvoices.getPaymentHistory();
+      setTransactions(Array.isArray(list) ? list : []);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   React.useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        setLoading(true);
-        const list = await api.saasInvoices.getPaymentHistory();
-        if (active) setTransactions(list);
-      } finally {
-        if (active) setLoading(false);
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, []);
+    fetchPaymentHistory();
+  }, [fetchPaymentHistory]);
+
+  const paidList = transactions.filter((tx) => (tx.status || '').toUpperCase() === 'PAID');
+  const failedList = transactions.filter((tx) => (tx.status || '').toUpperCase() === 'FAILED');
+  const cancelledList = transactions.filter((tx) => (tx.status || '').toUpperCase() === 'CANCELLED');
+  const initiatedList = transactions.filter((tx) => (tx.status || '').toUpperCase() === 'INITIATED');
+
+  const totalCollected = paidList.reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0);
+  const totalFailedAmount = failedList.reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0);
+  const incompleteCount = cancelledList.length + initiatedList.length;
+  const incompleteAmount = [...cancelledList, ...initiatedList].reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0);
+
+  const filteredTransactions = transactions.filter((tx) => {
+    const st = (tx.status || '').toUpperCase();
+    if (statusFilter !== 'ALL' && st !== statusFilter) return false;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (tx.companyName || '').toLowerCase().includes(q) ||
+      (tx.contactName || '').toLowerCase().includes(q) ||
+      (tx.email || '').toLowerCase().includes(q) ||
+      (tx.phone || '').toLowerCase().includes(q) ||
+      (tx.planName || '').toLowerCase().includes(q) ||
+      (tx.transactionId || '').toLowerCase().includes(q)
+    );
+  });
+
+  const filterTabs: { key: 'ALL' | 'PAID' | 'FAILED' | 'CANCELLED' | 'INITIATED'; label: string; count: number }[] = [
+    { key: 'ALL', label: 'All', count: transactions.length },
+    { key: 'PAID', label: 'Paid', count: paidList.length },
+    { key: 'FAILED', label: 'Failed', count: failedList.length },
+    { key: 'CANCELLED', label: 'Cancelled', count: cancelledList.length },
+    { key: 'INITIATED', label: 'Initiated', count: initiatedList.length },
+  ];
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title={t('subscriptionsPage.paymentsTitle')}
-        description={t('subscriptionsPage.paymentsDesc')}
-        breadcrumbs={[{ label: t('nav.home'), href: '/' }, { label: t('nav.subscriptions'), href: '/subscriptions/plans' }, { label: t('subscriptionsPage.paymentsBreadcrumb') }]}
+        title="Platform Payments"
+        description="Track all SaaS signup & subscription payments ($15/mo, $120/yr, Free Trial), including Paid, Failed, Cancelled, and Initiated checkout attempts."
+        breadcrumbs={[{ label: 'Home', href: '/' }, { label: 'Platform Payments' }]}
+        action={{
+          label: loading ? 'Refreshing...' : 'Refresh',
+          onClick: fetchPaymentHistory,
+          icon: <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />,
+        }}
       />
+
+      {/* KPI Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-card border rounded-xl p-5 shadow-sm space-y-2">
+          <div className="flex justify-between items-center text-muted-foreground">
+            <span className="text-[11px] font-bold uppercase tracking-wider">Total Collected Revenue</span>
+            <div className="p-2 bg-emerald-500/10 text-emerald-600 rounded-lg">
+              <CreditCard className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="flex items-baseline justify-between">
+            <span className="text-2xl font-extrabold text-foreground">${totalCollected.toLocaleString()}</span>
+            <span className="text-[10px] font-bold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+              {paidList.length} Paid
+            </span>
+          </div>
+          <p className="text-[11px] text-muted-foreground">Verified gateway & trial signups</p>
+        </div>
+
+        <div className="bg-card border rounded-xl p-5 shadow-sm space-y-2">
+          <div className="flex justify-between items-center text-muted-foreground">
+            <span className="text-[11px] font-bold uppercase tracking-wider">Successful Payments</span>
+            <div className="p-2 bg-blue-500/10 text-blue-600 rounded-lg">
+              <CheckCircle className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="flex items-baseline justify-between">
+            <span className="text-2xl font-extrabold text-foreground">{paidList.length}</span>
+            <span className="text-[10px] font-bold text-blue-600 bg-blue-500/10 px-2 py-0.5 rounded-full">
+              ${totalCollected.toLocaleString()}
+            </span>
+          </div>
+          <p className="text-[11px] text-muted-foreground">Completed signups & renewals</p>
+        </div>
+
+        <div className="bg-card border rounded-xl p-5 shadow-sm space-y-2">
+          <div className="flex justify-between items-center text-muted-foreground">
+            <span className="text-[11px] font-bold uppercase tracking-wider">Failed Payments</span>
+            <div className="p-2 bg-rose-500/10 text-rose-600 rounded-lg">
+              <XCircle className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="flex items-baseline justify-between">
+            <span className="text-2xl font-extrabold text-foreground">{failedList.length}</span>
+            <span className="text-[10px] font-bold text-rose-600 bg-rose-500/10 px-2 py-0.5 rounded-full">
+              ${totalFailedAmount.toLocaleString()}
+            </span>
+          </div>
+          <p className="text-[11px] text-muted-foreground">Declined or failed verification</p>
+        </div>
+
+        <div className="bg-card border rounded-xl p-5 shadow-sm space-y-2">
+          <div className="flex justify-between items-center text-muted-foreground">
+            <span className="text-[11px] font-bold uppercase tracking-wider">Cancelled / Pending</span>
+            <div className="p-2 bg-amber-500/10 text-amber-600 rounded-lg">
+              <Clock className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="flex items-baseline justify-between">
+            <span className="text-2xl font-extrabold text-foreground">{incompleteCount}</span>
+            <span className="text-[10px] font-bold text-amber-600 bg-amber-500/10 px-2 py-0.5 rounded-full">
+              ${incompleteAmount.toLocaleString()}
+            </span>
+          </div>
+          <p className="text-[11px] text-muted-foreground">Exited or awaiting card completion</p>
+        </div>
+      </div>
+
+      {/* Filters & Search Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-card border rounded-xl p-4 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          {filterTabs.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setStatusFilter(tab.key)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition border ${
+                statusFilter === tab.key
+                  ? 'bg-primary text-primary-foreground border-primary shadow-sm'
+                  : 'bg-secondary/50 text-muted-foreground border-border hover:text-foreground'
+              }`}
+            >
+              {tab.label} ({tab.count})
+            </button>
+          ))}
+        </div>
+
+        <div className="relative w-full sm:w-72">
+          <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search company, email, phone, Tx ID..."
+            className="w-full pl-9 pr-3 py-2 text-xs font-medium rounded-lg border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+        </div>
+      </div>
+
+      {/* Payment History Table */}
       <div className="bg-card border rounded-xl overflow-hidden shadow-sm">
         {loading ? (
           <div className="p-6 text-xs text-muted-foreground">Loading SaaS payment history...</div>
-        ) : transactions.length === 0 ? (
-          <div className="p-6 text-xs text-muted-foreground">No subscription payment attempts recorded yet.</div>
+        ) : filteredTransactions.length === 0 ? (
+          <div className="p-6 text-xs text-muted-foreground">
+            {transactions.length === 0
+              ? 'No subscription payment attempts recorded yet.'
+              : 'No payment attempts match the selected filter/search.'}
+          </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-muted/50 border-b text-muted-foreground font-bold uppercase tracking-wider">
-                  <th className="p-4">{t('subscriptionsPage.paymentsTable.transactionId')}</th>
-                  <th className="p-4">{t('subscriptionsPage.paymentsTable.company')}</th>
-                  <th className="p-4">{t('subscriptionsPage.paymentsTable.paymentMethod')}</th>
-                  <th className="p-4">{t('subscriptionsPage.paymentsTable.amount')}</th>
-                  <th className="p-4">{t('subscriptionsPage.paymentsTable.processedDate')}</th>
-                  <th className="p-4">{t('subscriptionsPage.paymentsTable.status')}</th>
-                  <th className="p-4">Details</th>
+                  <th className="p-4">Transaction ID</th>
+                  <th className="p-4">Company &amp; Customer</th>
+                  <th className="p-4">Plan &amp; Gateway</th>
+                  <th className="p-4">Amount</th>
+                  <th className="p-4">Date &amp; Time</th>
+                  <th className="p-4">Status</th>
+                  <th className="p-4">Reason / Details</th>
                 </tr>
               </thead>
               <tbody className="divide-y font-medium text-foreground">
-                {transactions.map((tx: any) => (
+                {filteredTransactions.map((tx: any) => (
                   <tr key={tx.id} className="hover:bg-accent/40 transition">
-                    <td className="p-4 font-mono font-bold text-primary">{tx.transactionId || tx.id.substring(0, 8).toUpperCase()}</td>
+                    <td className="p-4 font-mono font-bold text-primary whitespace-nowrap">
+                      {tx.transactionId || (tx.id || '').substring(0, 8).toUpperCase()}
+                    </td>
                     <td className="p-4">
                       <div className="font-bold">{tx.companyName || 'Pending Signup'}</div>
-                      <div className="text-[11px] text-muted-foreground">{tx.email}</div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {tx.contactName ? `${tx.contactName} • ` : ''}
+                        {tx.email}
+                      </div>
+                      {tx.phone && (
+                        <div className="text-[10px] text-muted-foreground font-mono">{tx.phone}</div>
+                      )}
                     </td>
-                    <td className="p-4 font-semibold">{tx.paymentMethod || 'Authorize.Net'} ({tx.planName})</td>
-                    <td className="p-4 font-bold">${tx.amount}</td>
-                    <td className="p-4 font-mono text-muted-foreground">
+                    <td className="p-4">
+                      <div className="font-semibold">{tx.planName}</div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {tx.paymentMethod || 'Authorize.Net'}
+                        {tx.environment ? ` (${tx.environment})` : ''}
+                      </div>
+                    </td>
+                    <td className="p-4 font-extrabold whitespace-nowrap">${Number(tx.amount || 0).toLocaleString()}</td>
+                    <td className="p-4 font-mono text-muted-foreground whitespace-nowrap">
                       {tx.createdAt ? new Date(tx.createdAt).toLocaleString() : 'N/A'}
                     </td>
                     <td className="p-4"><StatusBadge status={tx.status} /></td>
-                    <td className="p-4 text-[11px] text-rose-500 max-w-xs truncate" title={tx.failureReason || ''}>
-                      {tx.failureReason || (tx.status === 'PAID' ? 'Verified' : '—')}
+                    <td className="p-4 text-[11px] max-w-xs" title={tx.failureReason || ''}>
+                      {tx.failureReason ? (
+                        <span className="text-rose-500 font-semibold break-words">{tx.failureReason}</span>
+                      ) : tx.status === 'PAID' ? (
+                        <span className="text-emerald-600 font-semibold">
+                          Verified{tx.authCode ? ` (${tx.authCode})` : ''}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -5861,6 +6081,16 @@ const supportContactRoute = createRoute({
   path: '/support/contact-requests',
   component: () => (<ProtectedWrapper><SupportContactPage /></ProtectedWrapper>),
 });
+const platformPaymentsAliasRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/platform-payments',
+  component: () => (<ProtectedWrapper><SubscriptionPaymentsPage /></ProtectedWrapper>),
+});
+const platformSettingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/platform-settings',
+  component: () => (<ProtectedWrapper><PlatformSettingsGeneralView /></ProtectedWrapper>),
+});
 const platformSettingsGeneralRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/platform-settings/general',
@@ -6047,6 +6277,8 @@ const routeTree = rootRoute.addChildren([
   supportTicketsRoute,
   supportFeedbackRoute,
   supportContactRoute,
+  platformPaymentsAliasRoute,
+  platformSettingsRoute,
   platformSettingsGeneralRoute,
   platformSettingsEmailRoute,
   platformSettingsStorageRoute,

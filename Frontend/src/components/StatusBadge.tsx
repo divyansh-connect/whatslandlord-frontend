@@ -45,6 +45,8 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, className }) =
       case 'parcial':
       case 'partially paid':
       case 'parcialmente pagado':
+      case 'cancelled':
+      case 'canceled':
       case 'medium':
       case 'medio':
         return 'bg-amber-500/10 text-amber-500 border-amber-500/20 dark:bg-amber-500/20';
@@ -55,6 +57,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, className }) =
       case 'new':
       case 'nuevo':
       case 'showing scheduled':
+      case 'initiated':
       case 'low':
       case 'bajo':
       case 'info':

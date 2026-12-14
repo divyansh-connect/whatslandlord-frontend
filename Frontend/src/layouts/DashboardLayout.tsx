@@ -68,13 +68,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     //   path: '/platform-users',
     // },
     {
-      title: t('nav.platformSettings'),
-      icon: <Settings className="w-5 h-5" />,
-      path: '/platform-settings',
-      submenu: [
-        { title: t('nav.general'), path: '/platform-settings/general' },
-        { title: t('nav.securityAndLogs'), path: '/platform-security/audit' },
-      ],
+      title: 'Platform Payments',
+      icon: <CreditCard className="w-5 h-5" />,
+      path: '/platform-payments',
     },
     {
       title: "WordPress Inquiries",
