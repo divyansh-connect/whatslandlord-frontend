@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { apiClient } from '../api/client';
@@ -150,6 +151,14 @@ export const useAuthStore = create((set, get) => ({
           companyName: apiUser.companyName || apiUser.company?.name || 'Divine Properties',
           planName: apiUser.planName || null,
           planType: apiUser.planType || null,
+          maxProperties: apiUser.maxProperties ?? 10,
+          maxUnits: apiUser.maxUnits ?? 10,
+          trialEndsAt: apiUser.trialEndsAt || apiUser.planEndsAt || null,
+          planEndsAt: apiUser.planEndsAt || apiUser.trialEndsAt || null,
+          graceEndsAt: apiUser.graceEndsAt || null,
+          isTrialExpired: Boolean(apiUser.isTrialExpired),
+          isInGracePeriod: Boolean(apiUser.isInGracePeriod),
+          isAccessBlocked: Boolean(apiUser.isAccessBlocked),
           token: token,
           refreshToken: refreshToken,
         };
@@ -168,6 +177,13 @@ export const useAuthStore = create((set, get) => ({
       console.log('Backend login failed:', e.message);
       return false;
     }
+  },
+  updateUser: async (updatedData) => {
+    const current = get().user;
+    if (!current) return;
+    const nextUser = { ...current, ...updatedData };
+    await safeStorage.setItem('user', JSON.stringify(nextUser));
+    set({ user: nextUser });
   },
   logout: async () => {
     apiClient.setAuthToken(null);
@@ -207,6 +223,42 @@ export const useAuthStore = create((set, get) => ({
       return true;
     } catch {
       return false;
+    }
+  },
+  syncSessionStatus: async () => {
+    const state = get();
+    if (!state.user?.token) return;
+    try {
+      const res = await apiClient.get(
+        '/auth/session-status',
+        () => get().logout(),
+        () => get().refreshAccessToken()
+      );
+      const statusData = res?.data;
+      if (!statusData) return;
+
+      if (statusData.forceLogout) {
+        if (statusData.reason) {
+          Alert.alert('Subscription Expired', statusData.reason);
+        }
+        await get().logout();
+        return;
+      }
+
+      await get().updateUser({
+        planName: statusData.planName ?? state.user.planName,
+        planType: statusData.planType ?? state.user.planType,
+        maxProperties: statusData.maxProperties ?? state.user.maxProperties,
+        maxUnits: statusData.maxUnits ?? state.user.maxUnits,
+        trialEndsAt: statusData.trialEndsAt ?? null,
+        planEndsAt: statusData.planEndsAt ?? null,
+        graceEndsAt: statusData.graceEndsAt ?? null,
+        isTrialExpired: Boolean(statusData.isTrialExpired),
+        isInGracePeriod: Boolean(statusData.isInGracePeriod),
+        isAccessBlocked: Boolean(statusData.isAccessBlocked),
+      });
+    } catch {
+      // Ignore transient network errors during background sync
     }
   },
 }));

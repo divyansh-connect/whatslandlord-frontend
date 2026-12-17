@@ -110,6 +110,7 @@ export const PlatformUsersScreen = () => {
   }, []);
 
   const handleCreateUser = async () => {
+    if (submitting) return;
     if (!fullName || !emailAddress || !selectedCompany) {
       Alert.alert('Error', 'Please fill in Name, Email and select Company.');
       return;

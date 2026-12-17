@@ -374,6 +374,7 @@ export const TenantsScreen = ({
   };
 
   const handleCreateTenant = async () => {
+    if (submitting) return;
     setTenantErrors({});
 
     const finalGender = normalizeGender(gender);
@@ -509,6 +510,7 @@ export const TenantsScreen = ({
   };
 
   const handleUpdateTenant = async () => {
+    if (submitting) return;
     setTenantErrors({});
 
     const finalGender = normalizeGender(gender);

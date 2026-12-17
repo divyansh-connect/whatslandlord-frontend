@@ -149,6 +149,7 @@ export const TenantMaintenanceScreen = ({ onNavigate, onBack }) => {
 
   // 3. Create Request (Same API as Web: POST /portal/tenant/maintenance)
   const handleCreateRequest = async () => {
+    if (submitting) return;
     if (!title.trim()) {
       Alert.alert(es ? 'Requerido' : 'Required', es ? 'Por favor ingrese el problema' : 'Please describe the problem summary');
       return;

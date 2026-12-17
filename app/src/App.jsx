@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, Platform, LogBox, Dimensions, StatusBar as RNStatusBar, BackHandler, Keyboard } from 'react-native';
+import { StyleSheet, View, Text, TouchableOpacity, Platform, LogBox, Dimensions, StatusBar as RNStatusBar, BackHandler, Keyboard, AppState } from 'react-native';
 import Constants from 'expo-constants';
 import { AppActivityIndicator as ActivityIndicator } from './components/AppActivityIndicator';
 import { StatusBar } from 'expo-status-bar';
@@ -66,6 +66,7 @@ import { CompanySettingsScreen } from './screens/CompanySettingsScreen';
 import { RestoreBinScreen } from './screens/RestoreBinScreen';
 import { InactiveTenantsScreen } from './screens/InactiveTenantsScreen';
 import { NavigationDrawer } from './components/NavigationDrawer';
+import SubscriptionGuardModal from './components/SubscriptionGuardModal';
 
 const getAndroidNavBarInset = (screenHeight, windowHeight) => {
   if (Platform.OS !== 'android') return 0;
@@ -124,6 +125,19 @@ export default function App() {
       useAuthStore.getState().fetchPermissions?.();
     }
   }, [user?.role, user?.email]);
+
+  // Sync live subscription status on login / mount & app foreground resume
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id) return;
+    useAuthStore.getState().syncSessionStatus?.();
+
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        useAuthStore.getState().syncSessionStatus?.();
+      }
+    });
+    return () => sub?.remove();
+  }, [isAuthenticated, user?.id]);
 
   // System Edge Swipe & Hardware Back Button Handler: Prevents unexpected app exit
   const handleGoBack = () => {
@@ -825,6 +839,8 @@ export default function App() {
           handleNavigate(screenId, subTab);
         }}
       />
+
+      <SubscriptionGuardModal />
     </View>
   );
 }

@@ -434,6 +434,7 @@ export const TenantDashboard = ({ onNavigate, onOpenMenu }) => {
   }, [razorpayOrder, activeGateway, tenantData, user]);
 
   const handleCreateTicket = async () => {
+    if (submitting) return;
     if (!ticketTitle.trim() || !ticketDesc.trim()) {
       Alert.alert('Error', 'Please fill in both title and description.');
       return;

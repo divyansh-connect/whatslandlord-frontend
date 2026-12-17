@@ -266,6 +266,7 @@ export const OwnersScreen = ({ onNavigate, onBack }) => {
 
   // Submit Add or Edit Owner
   const handleSubmitForm = async () => {
+    if (submitting) return;
     if (!fullName || !fullName.trim()) {
       Alert.alert('Validation Error', 'Full Name is required.');
       return;

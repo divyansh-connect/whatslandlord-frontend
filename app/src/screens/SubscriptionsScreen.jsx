@@ -131,6 +131,7 @@ export const SubscriptionsScreen = () => {
   }, []);
 
   const handleCreatePlan = async () => {
+    if (submitting) return;
     if (!planName || !planPrice) {
       Alert.alert('Error', 'Please fill in plan name and price');
       return;
@@ -164,6 +165,7 @@ export const SubscriptionsScreen = () => {
   };
 
   const handleCreateInvoice = async () => {
+    if (submitting) return;
     if (!selectedCompany || !invoiceAmount) {
       Alert.alert('Error', 'Please select a company and fill in amount');
       return;
@@ -301,18 +303,27 @@ export const SubscriptionsScreen = () => {
               </Text>
             </View>
           ) : (
-            plans.map((p) => (
-              <View key={p.id} style={styles.card}>
+            plans.map((p) => {
+              const isTrial = Number(p.price) === 0;
+              const yearly = Number(p.yearlyPrice ?? (p.price > 0 ? p.price * 12 : 0));
+              const overage = Number(p.overagePricePerUnit || 0);
+              const propText = (p.maxProperties ?? 999999) >= 999999 ? 'Unlimited Properties' : `${p.maxProperties} Properties`;
+              const unitText = overage > 0 ? `${p.maxUnits || 100} Units (+$${overage.toFixed(2)}/extra unit)` : (p.maxUnits ?? 999999) >= 999999 ? 'Unlimited Units' : `${p.maxUnits} Units`;
+              return (
+              <View key={p.id || p.name} style={styles.card}>
                 <View style={styles.cardHeader}>
                   <Text style={styles.cardTitle} allowFontScaling={false}>{p.name}</Text>
-                  <Text style={styles.priceTag} allowFontScaling={false}>${p.price}/{p.billingCycle === 'Yearly' ? 'yr' : 'mo'}</Text>
+                  <Text style={styles.priceTag} allowFontScaling={false}>
+                    {isTrial ? '$0 / 14d' : `$${p.price}/mo${yearly > 0 ? ` • $${yearly}/yr` : ''}`}
+                  </Text>
                 </View>
                 <View style={styles.divider} />
-                <Text style={styles.planSubDetail} allowFontScaling={false}>📦 Max Units Limit: {p.maxUnits || 500} Units</Text>
-                <Text style={styles.planSubDetail} allowFontScaling={false}>🛡️ Max Properties Limit: {p.maxProperties || 50} Properties</Text>
+                <Text style={styles.planSubDetail} allowFontScaling={false}>📦 Max Units Limit: {unitText}</Text>
+                <Text style={styles.planSubDetail} allowFontScaling={false}>🛡️ Max Properties Limit: {propText}</Text>
                 <Text style={styles.planFeatures} allowFontScaling={false}>✨ Features: {p.features}</Text>
               </View>
-            ))
+              );
+            })
           )}
         </View>
       )}

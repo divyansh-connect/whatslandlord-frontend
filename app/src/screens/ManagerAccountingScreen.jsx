@@ -916,6 +916,7 @@ export const ManagerAccountingScreen = ({ initialTab = 'coa', onNavigate, onBack
 
   // A. Create Chart Account (Exact API /accounting/accounts matching web app)
   const handleCreateAccount = async () => {
+    if (submitting) return;
     if (!coaNumber.trim() || !coaName.trim()) {
       Alert.alert('Validation Error', 'Account Number and Name are required.');
       return;
@@ -1057,6 +1058,7 @@ export const ManagerAccountingScreen = ({ initialTab = 'coa', onNavigate, onBack
 
   // C. Record Miscellaneous Income (Uses web payload structures exactly)
   const handleSaveIncome = async () => {
+    if (submitting) return;
     if (!incomeAmount || isNaN(parseFloat(incomeAmount)) || parseFloat(incomeAmount) <= 0) {
       Alert.alert('Validation Error', 'Please enter a valid amount.');
       return;
@@ -1165,6 +1167,7 @@ export const ManagerAccountingScreen = ({ initialTab = 'coa', onNavigate, onBack
 
   // D. Record Expense (Uses web payload structures exactly)
   const handleSaveExpense = async () => {
+    if (submitting) return;
     if (!expenseAmount || isNaN(parseFloat(expenseAmount)) || parseFloat(expenseAmount) <= 0) {
       Alert.alert('Validation Error', 'Please enter a valid amount.');
       return;
@@ -2366,11 +2369,17 @@ export const ManagerAccountingScreen = ({ initialTab = 'coa', onNavigate, onBack
               </ScrollView>
 
               <View style={styles.modalActions}>
-                <TouchableOpacity style={styles.cancelBtn} onPress={() => setCreateCoaOpen(false)}>
+                <TouchableOpacity style={styles.cancelBtn} onPress={() => setCreateCoaOpen(false)} disabled={submitting}>
                   <Text style={styles.cancelBtnText} allowFontScaling={false}>Cancel</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.submitBtn} onPress={handleCreateAccount}>
-                  <Text style={styles.submitBtnText} allowFontScaling={false}>Save Account</Text>
+                <TouchableOpacity
+                  style={[styles.submitBtn, submitting && { opacity: 0.6 }]}
+                  onPress={handleCreateAccount}
+                  disabled={submitting}
+                >
+                  <Text style={styles.submitBtnText} allowFontScaling={false}>
+                    {submitting ? 'Saving...' : 'Save Account'}
+                  </Text>
                 </TouchableOpacity>
               </View>
             </View>

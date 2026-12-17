@@ -319,6 +319,7 @@ export const ManagerCommunicationScreen = ({ onNavigate, onBack }) => {
 
   // Create Announcement
   const handleCreateAnnouncement = async () => {
+    if (submitting) return;
     if (!annTitle.trim() || !annContent.trim()) {
       Alert.alert('Validation Error', 'Title and Content are required.');
       return;

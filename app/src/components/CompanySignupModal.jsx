@@ -29,31 +29,58 @@ const STANDARD_CARD_FEATURES = [
 
 const DEFAULT_PLANS = [
   {
-    name: '14-Day Free Trial',
+    name: 'Free Trial',
     price: 0,
-    billingCycle: '14 days free',
+    yearlyPrice: 0,
+    overagePricePerUnit: 0,
+    maxProperties: 10,
+    maxUnits: 10,
     badge: 'FREE TRIAL',
     popular: false,
-    desc: 'Full 14-day access for property managers to evaluate platform capabilities.',
     features: STANDARD_CARD_FEATURES,
   },
   {
-    name: 'Monthly Plan',
+    name: 'Tier 1',
     price: 15,
-    billingCycle: 'month',
+    yearlyPrice: 120,
+    overagePricePerUnit: 0,
+    maxProperties: 10,
+    maxUnits: 10,
     badge: 'MOST POPULAR',
     popular: true,
-    desc: 'Complete property management solution billed flexibly month-to-month.',
     features: STANDARD_CARD_FEATURES,
   },
   {
-    name: 'Yearly Plan',
-    price: 120,
-    billingCycle: 'month ($120/yr)',
-    displayPrice: 10,
-    badge: 'BEST VALUE',
+    name: 'Tier 2',
+    price: 25,
+    yearlyPrice: 180,
+    overagePricePerUnit: 0,
+    maxProperties: 50,
+    maxUnits: 50,
+    badge: 'GROWING PORTFOLIOS',
     popular: false,
-    desc: 'Save 33% with annual billing ($10/month billed annually at $120).',
+    features: STANDARD_CARD_FEATURES,
+  },
+  {
+    name: 'Tier 3',
+    price: 50,
+    yearlyPrice: 360,
+    overagePricePerUnit: 0,
+    maxProperties: 100,
+    maxUnits: 100,
+    badge: 'LARGE PORTFOLIOS',
+    popular: false,
+    features: STANDARD_CARD_FEATURES,
+  },
+  {
+    name: 'Tier 4',
+    price: 75,
+    yearlyPrice: 600,
+    overagePricePerUnit: 0.5,
+    maxProperties: 999999,
+    maxUnits: 100,
+    badge: 'ENTERPRISE SCALE',
+    popular: false,
     features: STANDARD_CARD_FEATURES,
   },
 ];
@@ -207,6 +234,7 @@ const parseQueryParam = (queryStr, key) => {
 
 export const CompanySignupModal = ({ visible, onClose, onRegistered }) => {
   const [step, setStep] = useState('plans'); // 'plans' | 'form' | 'payment' | 'submitting' | 'success'
+  const [billingCycle, setBillingCycle] = useState('YEARLY');
   const [plans, setPlans] = useState(DEFAULT_PLANS);
   const [loadingPlans, setLoadingPlans] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState(null);
@@ -254,17 +282,29 @@ export const CompanySignupModal = ({ visible, onClose, onRegistered }) => {
       if (Array.isArray(raw) && raw.length > 0) {
         const mapped = raw.map((p) => {
           const lower = (p.name || '').toLowerCase();
-          const isTrial = p.price === 0 || lower.includes('trial') || lower.includes('free');
-          const isYearly = !isTrial && (lower.includes('year') || lower.includes('annual'));
+          const isTrial = Number(p.price) === 0 || lower.includes('trial') || lower.includes('free');
+          const isTier1 = lower.includes('tier 1');
+          const isTier2 = lower.includes('tier 2');
+          const isTier3 = lower.includes('tier 3');
+          const isTier4 = lower.includes('tier 4') || Number(p.overagePricePerUnit || 0) > 0;
+          const monthlyPrice = Number(p.price) || 0;
+          const yearlyTotal = Number(p.yearlyPrice ?? (monthlyPrice > 0 ? monthlyPrice * 12 : 0));
+          const feats =
+            typeof p.features === 'string' && p.features.trim()
+              ? p.features.split(',').map((f) => f.trim()).filter(Boolean).slice(0, 7)
+              : STANDARD_CARD_FEATURES;
           return {
             name: p.name,
-            price: Number(p.price) || 0,
-            displayPrice: isYearly && Number(p.price) === 120 ? 10 : Number(p.price) || 0,
-            billingCycle: isTrial ? '14 days free' : isYearly ? 'month ($120/yr)' : 'month',
-            badge: isTrial ? 'FREE TRIAL' : isYearly ? 'BEST VALUE' : 'MOST POPULAR',
-            popular: !isTrial && !isYearly,
-            desc: p.features || 'Unlimited Properties & Units across all plans.',
-            features: STANDARD_CARD_FEATURES,
+            isTrial,
+            isTier4,
+            price: monthlyPrice,
+            yearlyPrice: yearlyTotal,
+            overagePricePerUnit: Number(p.overagePricePerUnit ?? (isTier4 ? 0.5 : 0)),
+            maxProperties: p.maxProperties ?? 10,
+            maxUnits: p.maxUnits ?? 10,
+            badge: isTrial ? 'FREE TRIAL' : isTier1 ? 'MOST POPULAR' : isTier2 ? 'GROWING PORTFOLIOS' : isTier3 ? 'LARGE PORTFOLIOS' : isTier4 ? 'ENTERPRISE SCALE' : 'PLAN',
+            popular: isTier1,
+            features: feats,
           };
         });
         setPlans(mapped);
@@ -298,7 +338,13 @@ export const CompanySignupModal = ({ visible, onClose, onRegistered }) => {
   };
 
   const handleSelectPlan = (plan) => {
-    setSelectedPlan(plan);
+    const isTrial = plan.isTrial || plan.price === 0 || (plan.name || '').toLowerCase().includes('trial');
+    const chargePrice = isTrial ? 0 : billingCycle === 'YEARLY' ? Number(plan.yearlyPrice ?? plan.price * 12) : Number(plan.price);
+    setSelectedPlan({
+      ...plan,
+      price: chargePrice,
+      billingCycle: isTrial ? 'FREE_TRIAL' : billingCycle,
+    });
     setFormError('');
     setStep('form');
   };
@@ -335,7 +381,8 @@ export const CompanySignupModal = ({ visible, onClose, onRegistered }) => {
           phone: phone.trim(),
           address: address.trim(),
           password,
-          planName: selectedPlan?.name || '14-Day Free Trial',
+          planName: selectedPlan?.name || 'Free Trial',
+          billingCycle: 'FREE_TRIAL',
           price: 0,
         });
         setStep('success');
@@ -344,8 +391,9 @@ export const CompanySignupModal = ({ visible, onClose, onRegistered }) => {
 
       const hostedRes = await apiClient.post('/auth/create-hosted-payment', {
         amount: selectedPlan?.price || 15,
-        planName: selectedPlan?.name || 'Monthly Plan',
-        description: `SaaS Plan Subscription (${selectedPlan?.name || 'Monthly Plan'}) for ${companyName.trim()}`,
+        planName: selectedPlan?.name || 'Tier 1',
+        billingCycle: selectedPlan?.billingCycle || billingCycle,
+        description: `SaaS Plan Subscription (${selectedPlan?.name || 'Tier 1'} - ${selectedPlan?.billingCycle || billingCycle}) for ${companyName.trim()}`,
         email: email.trim(),
         companyName: companyName.trim(),
         contactName: fullName.trim(),
@@ -382,7 +430,8 @@ export const CompanySignupModal = ({ visible, onClose, onRegistered }) => {
         phone: phone.trim(),
         address: address.trim(),
         password,
-        planName: selectedPlan?.name || 'Monthly Plan',
+        planName: selectedPlan?.name || 'Tier 1',
+        billingCycle: selectedPlan?.billingCycle || billingCycle,
         price: selectedPlan?.price || 15,
         transactionId,
         authCode,
@@ -406,7 +455,8 @@ export const CompanySignupModal = ({ visible, onClose, onRegistered }) => {
       contactName: fullName.trim(),
       phone: phone.trim(),
       address: address.trim(),
-      planName: selectedPlan?.name || 'Monthly Plan',
+      planName: selectedPlan?.name || 'Tier 1',
+      billingCycle: selectedPlan?.billingCycle || billingCycle,
     });
   };
 
@@ -529,9 +579,9 @@ export const CompanySignupModal = ({ visible, onClose, onRegistered }) => {
               </Text>
               <Text style={styles.headerSub} allowFontScaling={false}>
                 {step === 'plans'
-                  ? 'Unlimited properties & units across all plans'
+                  ? 'Start with a 14-day Free Trial or choose your portfolio tier'
                   : step === 'payment'
-                  ? `${selectedPlan?.name || ''} • $${selectedPlan?.price || 15}${isYearlyPlan ? '/yr' : '/mo'}`
+                  ? `${selectedPlan?.name || ''} • $${selectedPlan?.price || 15}${selectedPlan?.billingCycle === 'YEARLY' ? '/yr' : '/mo'}`
                   : 'Register your property management company'}
               </Text>
             </View>
@@ -554,54 +604,87 @@ export const CompanySignupModal = ({ visible, onClose, onRegistered }) => {
                   <Text style={styles.loadingText}>Loading subscription plans...</Text>
                 </View>
               ) : (
-                plans.map((plan) => {
-                  const isTrial = plan.price === 0 || (plan.name || '').toLowerCase().includes('trial');
-                  const shownPrice = plan.displayPrice !== undefined ? plan.displayPrice : plan.price;
-                  const ctaText = isTrial
-                    ? 'START FREE TRIAL'
-                    : `SELECT ${plan.name.toUpperCase()}`;
-
-                  return (
-                    <View
-                      key={plan.name}
-                      style={[styles.planCard, plan.popular && styles.planCardPopular]}
+                <>
+                  <View style={styles.cycleToggleRow}>
+                    <TouchableOpacity
+                      style={[styles.cycleBtn, billingCycle === 'MONTHLY' && styles.cycleBtnActive]}
+                      onPress={() => setBillingCycle('MONTHLY')}
                     >
-                      <View style={[styles.planBadge, plan.popular && styles.planBadgePopular]}>
-                        <Text style={[styles.planBadgeText, plan.popular && styles.planBadgeTextPopular]}>
-                          {plan.badge}
-                        </Text>
-                      </View>
+                      <Text style={[styles.cycleBtnText, billingCycle === 'MONTHLY' && styles.cycleBtnTextActive]} allowFontScaling={false}>
+                        Monthly
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.cycleBtn, billingCycle === 'YEARLY' && styles.cycleBtnActive]}
+                      onPress={() => setBillingCycle('YEARLY')}
+                    >
+                      <Text style={[styles.cycleBtnText, billingCycle === 'YEARLY' && styles.cycleBtnTextActive]} allowFontScaling={false}>
+                        Yearly (Save up to 40%)
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
 
-                      <Text style={styles.planName}>{plan.name}</Text>
-                      <View style={styles.priceRow}>
-                        <Text style={styles.priceValue}>${shownPrice}</Text>
-                        <Text style={styles.priceCycle}>/ {plan.billingCycle}</Text>
-                      </View>
+                  {plans.map((plan) => {
+                    const isTrial = plan.isTrial || plan.price === 0 || (plan.name || '').toLowerCase().includes('trial');
+                    const isYearlyView = !isTrial && billingCycle === 'YEARLY';
+                    const yearlyTotal = Number(plan.yearlyPrice ?? (plan.price > 0 ? plan.price * 12 : 0));
+                    const shownPrice = isTrial ? 0 : isYearlyView ? Math.round((yearlyTotal / 12) * 100) / 100 : Number(plan.price);
+                    const isTier4 = plan.isTier4 || (plan.name || '').toLowerCase().includes('tier 4') || Number(plan.overagePricePerUnit || 0) > 0;
+                    const propText = (plan.maxProperties ?? 10) >= 999999 ? 'Unlimited Properties' : `Up to ${plan.maxProperties ?? 10} Properties`;
+                    const unitText = isTier4
+                      ? `${plan.maxUnits ?? 100} Units Included (+$${Number(plan.overagePricePerUnit || 0.5).toFixed(2)}/mo extra unit)`
+                      : `Up to ${plan.maxUnits ?? 10} Units`;
+                    const ctaText = isTrial ? 'START FREE TRIAL' : `SELECT ${plan.name.toUpperCase()}`;
 
-                      <View style={styles.divider} />
-                      <Text style={styles.featuresHeading}>INCLUDED FEATURES:</Text>
-
-                      {plan.features.map((feat) => (
-                        <View key={feat} style={styles.featureRow}>
-                          <Ionicons
-                            name="checkmark-circle-outline"
-                            size={16}
-                            color={plan.popular ? '#0066ff' : '#64748b'}
-                          />
-                          <Text style={styles.featureText}>{feat}</Text>
-                        </View>
-                      ))}
-
-                      <TouchableOpacity
-                        style={[styles.planCtaBtn, plan.popular && styles.planCtaBtnPopular]}
-                        activeOpacity={0.85}
-                        onPress={() => handleSelectPlan(plan)}
+                    return (
+                      <View
+                        key={plan.name}
+                        style={[styles.planCard, plan.popular && styles.planCardPopular]}
                       >
-                        <Text style={styles.planCtaText}>{ctaText}</Text>
-                      </TouchableOpacity>
-                    </View>
-                  );
-                })
+                        <View style={[styles.planBadge, plan.popular && styles.planBadgePopular]}>
+                          <Text style={[styles.planBadgeText, plan.popular && styles.planBadgeTextPopular]}>
+                            {plan.badge}
+                          </Text>
+                        </View>
+
+                        <Text style={styles.planName}>{plan.name}</Text>
+                        <View style={styles.priceRow}>
+                          <Text style={styles.priceValue}>${shownPrice}</Text>
+                          <Text style={styles.priceCycle}>
+                            {isTrial ? '/ 14 days free' : isYearlyView ? `/ month ($${yearlyTotal}/yr)` : '/ month'}
+                          </Text>
+                        </View>
+
+                        <View style={styles.limitBox}>
+                          <Text style={styles.limitBoxText}>🏢 {propText}</Text>
+                          <Text style={styles.limitBoxText}>🚪 {unitText}</Text>
+                        </View>
+
+                        <View style={styles.divider} />
+                        <Text style={styles.featuresHeading}>INCLUDED FEATURES:</Text>
+
+                        {plan.features.map((feat) => (
+                          <View key={feat} style={styles.featureRow}>
+                            <Ionicons
+                              name="checkmark-circle-outline"
+                              size={16}
+                              color={plan.popular ? '#0066ff' : '#64748b'}
+                            />
+                            <Text style={styles.featureText}>{feat}</Text>
+                          </View>
+                        ))}
+
+                        <TouchableOpacity
+                          style={[styles.planCtaBtn, plan.popular && styles.planCtaBtnPopular]}
+                          activeOpacity={0.85}
+                          onPress={() => handleSelectPlan(plan)}
+                        >
+                          <Text style={styles.planCtaText}>{ctaText}</Text>
+                        </TouchableOpacity>
+                      </View>
+                    );
+                  })}
+                </>
               )}
             </ScrollView>
           )}
@@ -857,6 +940,43 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#64748b',
     marginTop: 1,
+  },
+  cycleToggleRow: {
+    flexDirection: 'row',
+    backgroundColor: '#dbeafe',
+    borderRadius: 12,
+    padding: 4,
+  },
+  cycleBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: 9,
+    alignItems: 'center',
+  },
+  cycleBtnActive: {
+    backgroundColor: '#0066ff',
+  },
+  cycleBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#334155',
+  },
+  cycleBtnTextActive: {
+    color: '#ffffff',
+  },
+  limitBox: {
+    marginTop: 10,
+    backgroundColor: '#f0f7ff',
+    borderWidth: 1,
+    borderColor: '#cde3fd',
+    borderRadius: 12,
+    padding: 10,
+    gap: 4,
+  },
+  limitBoxText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0f172a',
   },
   plansScrollContent: {
     padding: 16,

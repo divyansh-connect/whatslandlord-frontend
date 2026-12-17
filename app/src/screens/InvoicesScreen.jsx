@@ -190,6 +190,7 @@ export const InvoicesScreen = () => {
   }, []);
 
   const handleCreateSubmit = async () => {
+    if (submitting) return;
     const amtNum = parseFloat(amount);
     if (isNaN(amtNum) || amtNum <= 0) {
       Alert.alert('Error', 'Please enter a valid invoice amount');
@@ -219,8 +220,8 @@ export const InvoicesScreen = () => {
       console.log('Post invoice fallback state:', e.message);
     } finally {
       setInvoices((prev) => [newInv, ...prev]);
-      setSubmitting(false);
       setIsCreateOpen(false);
+      setSubmitting(false);
       runEntryAnimation();
       Alert.alert('Success', `Invoice for $${amtNum.toFixed(2)} created successfully!`);
     }

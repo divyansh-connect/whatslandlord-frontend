@@ -1165,6 +1165,7 @@ export const ManagerRentPaymentsScreen = ({
   };
 
   const handleRecordPayment = async () => {
+    if (submitting) return;
     setPayErrors({});
     if (!payTenantId) {
       Alert.alert('Validation Error', 'Tenant selection is required.');
@@ -1279,6 +1280,7 @@ export const ManagerRentPaymentsScreen = ({
   };
 
   const handleCreateInvoice = async () => {
+    if (submitting) return;
     setInvErrors({});
     const validationData = {
       tenantId: invTenantId,

@@ -22,6 +22,7 @@ import { useThemeColors } from '../theme';
 import { propertySchema, propertyDraftSchema, unitSchema } from '../validations/mobile.validation';
 import { CustomDatePicker } from '../components/CustomDatePicker';
 import { softDeleteToBin } from '../utils/restoreBinHelper';
+import UpgradePlanModal from '../components/UpgradePlanModal';
 
 const PROPERTY_TYPES = [
   'Apartment',
@@ -411,6 +412,15 @@ export const PropertiesScreen = ({
   const [editingTenantId, setEditingTenantId] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [formErrors, setFormErrors] = useState({});
+  const [limitPopup, setLimitPopup] = useState({ visible: false, type: 'properties', message: '', restoreTarget: null });
+  const [upgradeModalVisible, setUpgradeModalVisible] = useState(false);
+  const [pendingRestoreTarget, setPendingRestoreTarget] = useState(null);
+
+  const isLimitError = (err) => {
+    const code = err?.code || err?.response?.data?.error?.code;
+    const msg = String(err?.message || err?.response?.data?.error?.message || '');
+    return code === 'PLAN_LIMIT_EXCEEDED' || msg.toLowerCase().includes('limit reached');
+  };
 
   // Property Form Inputs (Matching Web 1:1 - Blank by default)
   const [pName, setPName] = useState('');
@@ -953,6 +963,7 @@ export const PropertiesScreen = ({
   };
 
   const handleSaveProperty = async (saveAsDraft = false) => {
+    if (submitting) return;
     setFormErrors({});
     const targetStatus = saveAsDraft ? 'Draft' : (pStatus || 'Active');
     const finalPaymentProvider = pPaymentAccountSetup === 'COMPANY_DEFAULT' ? 'COMPANY_DEFAULT' : pCustomGateway;
@@ -1034,6 +1045,16 @@ export const PropertiesScreen = ({
       setIsPropModalOpen(false);
       fetchAllData();
     } catch (e) {
+      if (isLimitError(e)) {
+        setIsPropModalOpen(false);
+        setLimitPopup({
+          visible: true,
+          type: 'properties',
+          message: e.message || 'Property limit reached for your current subscription plan.',
+          restoreTarget: 'prop',
+        });
+        return;
+      }
       const errMsg = e.response?.data?.message || e.message || 'Failed to save property';
       const detail = e.response?.data?.errors?.map((err) => `${err.field}: ${err.message}`).join('\n');
       Alert.alert('Error', detail ? `${errMsg}\n\n${detail}` : errMsg);
@@ -1079,7 +1100,16 @@ export const PropertiesScreen = ({
       Alert.alert('Success', `"${name}" is now Active.`);
       fetchAllData();
     } catch (err) {
-      Alert.alert('Error', err.message || 'Failed to publish');
+      if (isLimitError(err)) {
+        setLimitPopup({
+          visible: true,
+          type: 'properties',
+          message: err.message || 'Property limit reached for your current subscription plan.',
+          restoreTarget: null,
+        });
+      } else {
+        Alert.alert('Error', err.message || 'Failed to publish');
+      }
       setLoading(false);
     }
   };
@@ -1432,6 +1462,7 @@ export const PropertiesScreen = ({
   };
 
   const handleSaveUnit = async () => {
+    if (submitting) return;
     setFormErrors({});
     const errMap = {};
 
@@ -1844,6 +1875,18 @@ export const PropertiesScreen = ({
 
         Alert.alert('Success', 'Unit updated successfully.');
       } else {
+        // Pre-flight check BEFORE creating unit/tenant/lease (SaaS limit + property capacity + duplicate unit number)
+        await apiClient.post(
+          '/units/check-limit',
+          {
+            count: 1,
+            propertyId: uPropId,
+            unitNumbers: [uNumber.trim()],
+          },
+          logout,
+          refreshAccessToken
+        );
+
         if (uStatus === 'Occupied' && tFirstName && tLastName) {
           const finalGender = normalizeGender(tGender);
           const rentVal = Number(uRent) || 1500;
@@ -1959,6 +2002,16 @@ export const PropertiesScreen = ({
       setIsUnitModalOpen(false);
       fetchAllData();
     } catch (e) {
+      if (isLimitError(e)) {
+        setIsUnitModalOpen(false);
+        setLimitPopup({
+          visible: true,
+          type: 'units',
+          message: e.message || 'Unit limit reached for your current subscription plan.',
+          restoreTarget: 'unit',
+        });
+        return;
+      }
       Alert.alert('Error', e.message || 'Failed to save unit');
     } finally {
       setSubmitting(false);
@@ -5658,6 +5711,112 @@ export const PropertiesScreen = ({
           </KeyboardAvoidingView>
         </Modal>
       </View>
+
+      {/* Plan Limit Reached Popup (never hidden behind nested modals) */}
+      <Modal
+        visible={limitPopup.visible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => {
+          const target = limitPopup.restoreTarget;
+          setLimitPopup({ visible: false, type: 'properties', message: '', restoreTarget: null });
+          if (target === 'prop') setIsPropModalOpen(true);
+          if (target === 'unit') setIsUnitModalOpen(true);
+        }}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.72)', justifyContent: 'center', alignItems: 'center', padding: 20 }}>
+          <View style={{ width: '100%', maxWidth: 400, backgroundColor: colors.card || (isDarkMode ? '#1e293b' : '#ffffff'), borderRadius: 22, padding: 20, borderWidth: 1, borderColor: 'rgba(245, 158, 11, 0.45)' }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <View style={{ width: 42, height: 42, borderRadius: 12, backgroundColor: 'rgba(245, 158, 11, 0.14)', borderWidth: 1, borderColor: 'rgba(245, 158, 11, 0.28)', alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name="shield-outline" size={22} color="#f59e0b" />
+              </View>
+              <TouchableOpacity
+                onPress={() => {
+                  const target = limitPopup.restoreTarget;
+                  setLimitPopup({ visible: false, type: 'properties', message: '', restoreTarget: null });
+                  if (target === 'prop') setIsPropModalOpen(true);
+                  if (target === 'unit') setIsUnitModalOpen(true);
+                }}
+                style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: colors.inputBackground || (isDarkMode ? '#0f172a' : '#f1f5f9'), alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Ionicons name="close" size={20} color={colors.textSecondary || '#64748b'} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={{ alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, backgroundColor: 'rgba(245, 158, 11, 0.12)', borderWidth: 1, borderColor: 'rgba(245, 158, 11, 0.28)', marginBottom: 8 }}>
+              <Text style={{ fontSize: 10, fontWeight: '900', color: '#f59e0b', letterSpacing: 0.6 }} allowFontScaling={false}>
+                ACTION RESTRICTED
+              </Text>
+            </View>
+
+            <Text style={{ fontSize: 17, fontWeight: '900', color: colors.textPrimary, marginBottom: 6 }} allowFontScaling={false}>
+              Subscription Plan Limit Reached
+            </Text>
+            <Text style={{ fontSize: 12.5, color: colors.textSecondary || colors.textMuted, lineHeight: 18, marginBottom: 14 }} allowFontScaling={false}>
+              {limitPopup.message}
+            </Text>
+
+            <View style={{ backgroundColor: colors.background || (isDarkMode ? '#0f172a' : '#f8fafc'), borderRadius: 14, padding: 12, marginBottom: 16, gap: 8, borderWidth: 1, borderColor: colors.cardBorder || (isDarkMode ? '#334155' : '#e2e8f0') }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={{ fontSize: 12, color: colors.textSecondary || colors.textMuted, fontWeight: '600' }} allowFontScaling={false}>Active Plan:</Text>
+                <Text style={{ fontSize: 12, color: colors.textPrimary, fontWeight: '800' }} allowFontScaling={false}>{user?.planName || 'Free Trial'}</Text>
+              </View>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={{ fontSize: 12, color: colors.textSecondary || colors.textMuted, fontWeight: '600' }} allowFontScaling={false}>
+                  Max {limitPopup.type === 'units' ? 'Units' : 'Properties'}:
+                </Text>
+                <Text style={{ fontSize: 12, color: '#f59e0b', fontWeight: '800' }} allowFontScaling={false}>
+                  {limitPopup.type === 'units' ? (user?.maxUnits ?? 10) : (user?.maxProperties ?? 10)} Max
+                </Text>
+              </View>
+            </View>
+
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
+              <TouchableOpacity
+                style={{ paddingHorizontal: 16, paddingVertical: 11, borderRadius: 12, borderWidth: 1, borderColor: colors.cardBorder || (isDarkMode ? '#334155' : '#cbd5e1') }}
+                onPress={() => {
+                  const target = limitPopup.restoreTarget;
+                  setLimitPopup({ visible: false, type: 'properties', message: '', restoreTarget: null });
+                  if (target === 'prop') setIsPropModalOpen(true);
+                  if (target === 'unit') setIsUnitModalOpen(true);
+                }}
+              >
+                <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.textPrimary }} allowFontScaling={false}>Close</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={{ flex: 1, paddingHorizontal: 18, paddingVertical: 11, borderRadius: 12, backgroundColor: '#2563eb', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 }}
+                onPress={() => {
+                  const target = limitPopup.restoreTarget;
+                  setPendingRestoreTarget(target);
+                  setLimitPopup({ visible: false, type: limitPopup.type, message: '', restoreTarget: null });
+                  setUpgradeModalVisible(true);
+                }}
+              >
+                <Ionicons name="flash" size={14} color="#fff" />
+                <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#fff' }} allowFontScaling={false}>Upgrade Plan</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <UpgradePlanModal
+        visible={upgradeModalVisible}
+        onClose={() => {
+          setUpgradeModalVisible(false);
+          if (pendingRestoreTarget === 'prop') setIsPropModalOpen(true);
+          if (pendingRestoreTarget === 'unit') setIsUnitModalOpen(true);
+          setPendingRestoreTarget(null);
+        }}
+        onUpgraded={() => {
+          setUpgradeModalVisible(false);
+          fetchAllData();
+          if (pendingRestoreTarget === 'prop') setIsPropModalOpen(true);
+          if (pendingRestoreTarget === 'unit') setIsUnitModalOpen(true);
+          setPendingRestoreTarget(null);
+          Alert.alert('Plan Upgraded!', 'Your new subscription limits are active. Tap Save to continue.');
+        }}
+      />
     </View>
   );
 };

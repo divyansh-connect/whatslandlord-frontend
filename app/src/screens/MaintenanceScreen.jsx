@@ -1118,7 +1118,7 @@ export const MaintenanceScreen = ({
   };
 
   const handleConfirmDispatch = async () => {
-    if (!selectedViolationForDispatch) return;
+    if (submitting || !selectedViolationForDispatch) return;
 
     try {
       setSubmitting(true);
@@ -1151,6 +1151,7 @@ export const MaintenanceScreen = ({
 
   // Submit new ticket creation
   const handleCreateRequest = async () => {
+    if (submitting) return;
     if (!cDesc.trim()) {
       Alert.alert('Validation Error', 'Please enter an issue description.');
       return;
@@ -1516,6 +1517,7 @@ export const MaintenanceScreen = ({
   };
 
   const handleCreateVendor = async () => {
+    if (submitting) return;
     if (!vName.trim()) {
       Alert.alert('Validation Error', 'Please enter a vendor company / staff name.');
       return;

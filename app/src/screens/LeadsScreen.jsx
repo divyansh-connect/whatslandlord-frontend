@@ -879,6 +879,7 @@ export const LeadsScreen = ({ onNavigate, onBack, initialTab = 'leads', targetLe
 
   // A. Save new CRM lead (100% Web Aligned)
   const handleSaveLead = async () => {
+    if (submitting) return;
     setLeadErrors({});
 
     const firstName = leadFirstName.trim();
@@ -1407,6 +1408,7 @@ export const LeadsScreen = ({ onNavigate, onBack, initialTab = 'leads', targetLe
 
   // D. Create Lease agreement
   const handleCreateLease = async () => {
+    if (submitting) return;
     setLeaseErrors({});
 
     if (!leaseTenantId) {

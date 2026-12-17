@@ -130,6 +130,7 @@ export const CompaniesScreen = () => {
   }, [searchQuery, companies]);
 
   const handleCreateCompany = async () => {
+    if (submitting) return;
     if (!companyName || !email || !contactName) {
       Alert.alert('Error', 'Please fill in Company Name, Primary Contact and Email.');
       return;
