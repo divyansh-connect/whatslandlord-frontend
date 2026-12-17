@@ -14,6 +14,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import { clsx } from 'clsx';
 import { LanguageSelector } from '../components/LanguageSelector';
 import { SubscriptionGuardModal } from '../components/SubscriptionGuardModal';
+import { PlanUpgradeBadge } from '../components/PlanUpgradeBadge';
 import { useTranslation } from 'react-i18next';
 
 interface MenuItem {
@@ -711,6 +712,19 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           </div>
 
           <div className="flex items-center space-x-1.5 sm:space-x-3">
+            {/* Current Plan & Upgrade Popover */}
+            <PlanUpgradeBadge
+              currentPath={currentPath}
+              isExternalMenuOpen={showNotifications || showProfileMenu}
+              onToggleOpen={(open) => {
+                if (open) {
+                  setShowNotifications(false);
+                  setShowProfileMenu(false);
+                }
+              }}
+              onNavigateToPlans={() => navigate('/admin/billing')}
+            />
+
             {/* Theme Toggle */}
             <Button variant="ghost" size="icon" onClick={toggleTheme} title={t('header.toggleTheme')}>
               {theme === 'light' ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />}

@@ -66,8 +66,11 @@ interface User {
   isTrialExpired?: boolean;
   isInGracePeriod?: boolean;
   isAccessBlocked?: boolean;
-  graceEndsAt?: string;
-  planEndsAt?: string;
+  trialEndsAt?: string | null;
+  graceEndsAt?: string | null;
+  planEndsAt?: string | null;
+  maxProperties?: number;
+  maxUnits?: number;
   avatarUrl?: string;
   token?: string;
   refreshToken?: string;
@@ -80,11 +83,56 @@ interface AuthState {
   updateUser: (updatedData: Partial<User>) => void;
   logout: () => void;
   refreshAccessToken: () => Promise<boolean>;
+  syncSessionStatus: () => Promise<void>;
 }
 
+// --- Persistent Auth Storage Helper ---
+export const getStoredUserString = (): string | null => {
+  if (typeof window === 'undefined') return null;
+  try {
+    const localVal = window.localStorage.getItem('user');
+    if (localVal) return localVal;
+    // Migrate legacy sessionStorage session into localStorage seamlessly
+    const sessionVal = window.sessionStorage.getItem('user');
+    if (sessionVal) {
+      window.localStorage.setItem('user', sessionVal);
+      window.sessionStorage.removeItem('user');
+      return sessionVal;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return null;
+};
+
+const parseStoredUser = (): User | null => {
+  try {
+    const raw = getStoredUserString();
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
+const persistStoredUser = (userObj: User | null) => {
+  if (typeof window === 'undefined') return;
+  try {
+    if (userObj) {
+      window.localStorage.setItem('user', JSON.stringify(userObj));
+    } else {
+      window.localStorage.removeItem('user');
+    }
+    window.sessionStorage.removeItem('user');
+  } catch {
+    // Ignore storage write errors
+  }
+};
+
+const initialStoredUser = parseStoredUser();
+
 export const useAuthStore = create<AuthState>((set) => ({
-  user: JSON.parse(sessionStorage.getItem('user') || 'null'),
-  isAuthenticated: !!sessionStorage.getItem('user'),
+  user: initialStoredUser,
+  isAuthenticated: !!initialStoredUser,
   login: async (email: string, password?: string) => {
     const resData = await apiClient.post<any>('/auth/login', { email, password: password || 'admin123' });
 
@@ -106,29 +154,32 @@ export const useAuthStore = create<AuthState>((set) => ({
       isTrialExpired: apiUser.isTrialExpired,
       isInGracePeriod: apiUser.isInGracePeriod,
       isAccessBlocked: apiUser.isAccessBlocked,
+      trialEndsAt: apiUser.trialEndsAt,
       graceEndsAt: apiUser.graceEndsAt,
       planEndsAt: apiUser.planEndsAt,
+      maxProperties: apiUser.maxProperties,
+      maxUnits: apiUser.maxUnits,
       token: token,
       refreshToken: refreshToken,
     };
 
-    sessionStorage.setItem('user', JSON.stringify(loggedInUser));
+    persistStoredUser(loggedInUser);
     set({ user: loggedInUser, isAuthenticated: true });
     return true;
   },
   updateUser: (updatedData: Partial<User>) => set((state) => {
     if (!state.user) return state;
     const newUser = { ...state.user, ...updatedData };
-    sessionStorage.setItem('user', JSON.stringify(newUser));
+    persistStoredUser(newUser);
     return { user: newUser };
   }),
   logout: () => {
-    sessionStorage.removeItem('user');
+    persistStoredUser(null);
     set({ user: null, isAuthenticated: false });
   },
   refreshAccessToken: async () => {
     try {
-      const userStr = sessionStorage.getItem('user');
+      const userStr = getStoredUserString();
       if (!userStr) return false;
       const userData = JSON.parse(userStr);
       if (!userData.refreshToken) return false;
@@ -147,14 +198,63 @@ export const useAuthStore = create<AuthState>((set) => ({
       const newToken = resData.data.accessToken;
 
       const updatedUser = { ...userData, token: newToken };
-      sessionStorage.setItem('user', JSON.stringify(updatedUser));
-      set({ user: updatedUser });
+      persistStoredUser(updatedUser);
+      set({ user: updatedUser, isAuthenticated: true });
       return true;
     } catch {
       return false;
     }
   },
+  syncSessionStatus: async () => {
+    try {
+      const res: any = await apiClient.get('/auth/session-status');
+      const statusData = res?.data;
+      if (!statusData) return;
+
+      if (statusData.forceLogout) {
+        persistStoredUser(null);
+        set({ user: null, isAuthenticated: false });
+        if (typeof window !== 'undefined') {
+          if (statusData.reason) {
+            try { alert(statusData.reason); } catch {}
+          }
+          window.location.href = '/login';
+        }
+        return;
+      }
+
+      set((state) => {
+        if (!state.user) return state;
+        const newUser: User = {
+          ...state.user,
+          planName: statusData.planName ?? state.user.planName,
+          planType: statusData.planType ?? state.user.planType,
+          maxProperties: statusData.maxProperties ?? state.user.maxProperties,
+          maxUnits: statusData.maxUnits ?? state.user.maxUnits,
+          trialEndsAt: statusData.trialEndsAt ?? null,
+          planEndsAt: statusData.planEndsAt ?? null,
+          graceEndsAt: statusData.graceEndsAt ?? null,
+          isTrialExpired: Boolean(statusData.isTrialExpired),
+          isInGracePeriod: Boolean(statusData.isInGracePeriod),
+          isAccessBlocked: Boolean(statusData.isAccessBlocked),
+        };
+        persistStoredUser(newUser);
+        return { user: newUser };
+      });
+    } catch {
+      // Ignore transient network errors during background sync
+    }
+  },
 }));
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'user') {
+      const synced = parseStoredUser();
+      useAuthStore.setState({ user: synced, isAuthenticated: !!synced });
+    }
+  });
+}
 
 
 // --- Notifications Store ---

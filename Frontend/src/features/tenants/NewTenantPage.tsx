@@ -417,8 +417,8 @@ export const NewTenantPage: React.FC = () => {
           <Button type="button" variant="ghost" onClick={() => navigate({ to: '/tenants' })} className="flex items-center gap-1">
             <ArrowLeft className="w-4 h-4" /> Back
           </Button>
-          <Button type="submit" disabled={createMutation.isPending}>
-            {createMutation.isPending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+          <Button type="submit" disabled={createMutation.isPending || success}>
+            {(createMutation.isPending || success) && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
             Save Tenant
           </Button>
         </div>

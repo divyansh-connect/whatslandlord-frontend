@@ -129,8 +129,8 @@ export const NewApplicationPage: React.FC = () => {
           <Button type="button" variant="ghost" onClick={() => navigate({ to: '/leasing/applications' })} className="flex items-center gap-1">
             <ArrowLeft className="w-4 h-4" /> Cancel
           </Button>
-          <Button type="submit" disabled={createMutation.isPending}>
-            {createMutation.isPending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+          <Button type="submit" disabled={createMutation.isPending || success}>
+            {(createMutation.isPending || success) && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
             Save Application
           </Button>
         </div>

@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { ShieldCheck, Lock, X, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 import { Button } from './ui/Button';
 
@@ -165,11 +166,11 @@ export const AcceptHostedModal: React.FC<AcceptHostedModalProps> = ({
     };
   }, [isOpen, handleCommunication]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
-  return (
-    <div className="fixed inset-0 z-[110] bg-slate-950/70 backdrop-blur-md flex items-center justify-center p-2 sm:p-4">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-3xl w-full max-w-3xl max-h-[94vh] shadow-2xl overflow-hidden flex flex-col transition-all duration-300">
+  return createPortal(
+    <div className="fixed inset-0 z-[100010] bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-3xl w-full max-w-3xl max-h-[92vh] my-auto shadow-2xl overflow-hidden flex flex-col transition-all duration-300">
         {/* Header */}
         <div className="bg-slate-900 text-white px-5 py-3.5 flex justify-between items-center border-b border-slate-800 shrink-0">
           <div className="flex items-center space-x-3">
@@ -310,6 +311,7 @@ export const AcceptHostedModal: React.FC<AcceptHostedModalProps> = ({
           <span>256-Bit SSL Encrypted • Authorize.Net Hosted Gateway</span>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

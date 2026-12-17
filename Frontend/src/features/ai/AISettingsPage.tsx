@@ -147,8 +147,8 @@ export const AISettingsPage: React.FC = () => {
           <Button type="button" variant="outline" onClick={handleReset} className="font-semibold text-xs">
             Reset
           </Button>
-          <Button type="submit" className="bg-primary text-primary-foreground font-semibold text-xs">
-            Save Preferences
+          <Button type="submit" disabled={updateMutation.isPending} className="bg-primary text-primary-foreground font-semibold text-xs">
+            {updateMutation.isPending ? 'Saving...' : 'Save Preferences'}
           </Button>
         </div>
       </form>

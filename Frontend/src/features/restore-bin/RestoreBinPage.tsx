@@ -5,6 +5,7 @@ import api from '../../api';
 import { RestoreBinItem } from '../../types';
 import { isInactiveTenantArchive } from '../tenants/InactiveTenantsPage';
 import { PageHeader } from '../../components/PageHeader';
+import { PlanLimitReachedModal } from '../../components/PlanLimitReachedModal';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -46,6 +47,9 @@ export const RestoreBinPage: React.FC = () => {
   const [itemToPermanentDelete, setItemToPermanentDelete] = useState<RestoreBinItem | null>(null);
   const [isEmptyBinOpen, setIsEmptyBinOpen] = useState(false);
   const [feedbackMessage, setFeedbackMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [showLimitModal, setShowLimitModal] = useState(false);
+  const [limitMessage, setLimitMessage] = useState('');
+  const [limitType, setLimitType] = useState<'properties' | 'units'>('properties');
 
   const { data: viewDetails, isLoading: loadingDetails } = useQuery<any>({
     queryKey: ['restore-bin-details', itemToView?.id],
@@ -89,7 +93,16 @@ export const RestoreBinPage: React.FC = () => {
       setItemToRestore(null);
       showToast(`✅ "${item.title}" has been restored successfully!`);
     },
-    onError: (err: any) => {
+    onError: (err: any, item) => {
+      const errMsg = err?.message || err?.response?.data?.error?.message || '';
+      const errCode = err?.code || err?.response?.data?.error?.code;
+      if (errCode === 'PLAN_LIMIT_EXCEEDED' || errMsg.toLowerCase().includes('limit reached')) {
+        setItemToRestore(null);
+        setLimitType(String(item?.entityType || '').toLowerCase() === 'unit' ? 'units' : 'properties');
+        setLimitMessage(errMsg || 'Plan limit reached. Upgrade your subscription plan to restore this item.');
+        setShowLimitModal(true);
+        return;
+      }
       showToast(`Failed to restore item: ${err?.message || 'Unknown error'}`, 'error');
     },
   });
@@ -750,6 +763,13 @@ export const RestoreBinPage: React.FC = () => {
         variant="destructive"
         loading={emptyBinMutation.isPending}
         onConfirm={() => emptyBinMutation.mutate()}
+      />
+      <PlanLimitReachedModal
+        isOpen={showLimitModal}
+        onClose={() => setShowLimitModal(false)}
+        message={limitMessage}
+        limitType={limitType}
+        onUpgraded={() => showToast('✅ Plan upgraded! You can now click Restore again.', 'success')}
       />
     </div>
   );

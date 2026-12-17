@@ -218,6 +218,7 @@ export const UsersPage: React.FC = () => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (createUserMutation.isPending || updateUserMutation.isPending) return;
     const payload = {
       id: editingUser?.id,
       name: formName,
@@ -702,7 +703,11 @@ export const UsersPage: React.FC = () => {
 
               <div className="pt-2 border-t flex justify-end space-x-2">
                 <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>Cancel</Button>
-                <Button type="submit" className="bg-primary hover:bg-primary/95 text-white font-bold h-10 px-4 rounded-xl">
+                <Button
+                  type="submit"
+                  disabled={createUserMutation.isPending || updateUserMutation.isPending}
+                  className="bg-primary hover:bg-primary/95 text-white font-bold h-10 px-4 rounded-xl"
+                >
                   {editingUser ? 'Save Profile Changes' : 'Provision Account'}
                 </Button>
               </div>

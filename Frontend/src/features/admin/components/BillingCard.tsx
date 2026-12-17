@@ -1,7 +1,7 @@
 import React from 'react';
 import { Card } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
-import { Sparkles, Calendar, Check } from 'lucide-react';
+import { Sparkles, RefreshCw, Zap } from 'lucide-react';
 
 interface BillingCardProps {
   subscription: {
@@ -11,10 +11,43 @@ interface BillingCardProps {
     nextInvoice: string;
     usageLimit: string;
     paymentMethod: string;
+    currentProperties?: number;
+    maxProperties?: number;
+    currentUnits?: number;
+    maxUnits?: number;
+    isTier4?: boolean;
+    extraUnits?: number;
+    monthlyOverageAmount?: number;
   };
+  onPrimaryAction?: () => void;
+  primaryActionLabel?: string;
+  primaryActionHint?: string;
 }
 
-export const BillingCard: React.FC<BillingCardProps> = ({ subscription }) => {
+export const BillingCard: React.FC<BillingCardProps> = ({
+  subscription,
+  onPrimaryAction,
+  primaryActionLabel,
+  primaryActionHint,
+}) => {
+  const isYearly = String(subscription.billingCycle || '').toLowerCase().includes('annual') || String(subscription.billingCycle || '').toLowerCase().includes('year');
+  const isTrial = Number(subscription.price) === 0;
+  const priceSuffix = isTrial ? '14-Day Free Trial' : isYearly ? 'per year' : 'per month';
+  const propMaxText =
+    subscription.maxProperties !== undefined
+      ? subscription.maxProperties >= 999999
+        ? 'Unlimited'
+        : subscription.maxProperties
+      : null;
+  const unitMaxText =
+    subscription.maxUnits !== undefined
+      ? subscription.maxUnits >= 999999
+        ? 'Unlimited'
+        : subscription.isTier4
+        ? `${subscription.maxUnits} included (+$${0.5}/extra)`
+        : subscription.maxUnits
+      : null;
+
   return (
     <Card className="p-6 border border-border bg-card space-y-6 shadow-sm">
       <div className="flex justify-between items-start border-b border-border pb-4">
@@ -28,7 +61,7 @@ export const BillingCard: React.FC<BillingCardProps> = ({ subscription }) => {
         </div>
         <div className="text-right">
           <p className="text-2xl font-black text-foreground">${subscription.price}</p>
-          <span className="text-[10px] text-muted-foreground font-semibold">per month</span>
+          <span className="text-[10px] text-muted-foreground font-semibold">{priceSuffix}</span>
         </div>
       </div>
 
@@ -38,18 +71,48 @@ export const BillingCard: React.FC<BillingCardProps> = ({ subscription }) => {
           <p className="text-foreground font-bold">{subscription.billingCycle}</p>
         </div>
         <div className="p-3 bg-secondary/15 rounded-xl border border-border space-y-1">
-          <span className="block text-[10px] uppercase tracking-wider text-muted-foreground">Next Renewal Invoice</span>
-          <p className="text-foreground font-bold">{subscription.nextInvoice}</p>
+          <span className="block text-[10px] uppercase tracking-wider text-muted-foreground">Next Renewal / Expiry</span>
+          <p className="text-foreground font-bold">{subscription.nextInvoice || '—'}</p>
         </div>
         <div className="p-3 bg-secondary/15 rounded-xl border border-border space-y-1">
-          <span className="block text-[10px] uppercase tracking-wider text-muted-foreground">Tenant / Property Limits</span>
+          <span className="block text-[10px] uppercase tracking-wider text-muted-foreground">Portfolio Limits & Usage</span>
           <p className="text-foreground font-bold">{subscription.usageLimit}</p>
+          {propMaxText !== null && unitMaxText !== null && (
+            <p className="text-[11px] text-primary font-bold">
+              Used: {subscription.currentProperties ?? 0} / {propMaxText} Properties • {subscription.currentUnits ?? 0} / {unitMaxText} Units
+            </p>
+          )}
         </div>
         <div className="p-3 bg-secondary/15 rounded-xl border border-border space-y-1">
-          <span className="block text-[10px] uppercase tracking-wider text-muted-foreground">Active Payment Card</span>
-          <p className="text-foreground font-bold">{subscription.paymentMethod}</p>
+          <span className="block text-[10px] uppercase tracking-wider text-muted-foreground">
+            {subscription.isTier4 ? 'Tier 4 Monthly Unit Overage' : 'Payment Method'}
+          </span>
+          {subscription.isTier4 ? (
+            <p className="text-foreground font-bold">
+              {subscription.extraUnits || 0} extra units × $0.50 ={' '}
+              <span className="text-primary">${(subscription.monthlyOverageAmount || 0).toFixed(2)}/mo</span>
+            </p>
+          ) : (
+            <p className="text-foreground font-bold">{subscription.paymentMethod}</p>
+          )}
         </div>
       </div>
+
+      {onPrimaryAction && primaryActionLabel && (
+        <div className="pt-4 border-t border-border flex items-center justify-between flex-wrap gap-3">
+          <p className="text-xs text-muted-foreground font-semibold">
+            {primaryActionHint || (isTrial ? 'Upgrade anytime to unlock higher limits.' : 'Early renewal extends your plan after the current period ends.')}
+          </p>
+          <Button
+            type="button"
+            onClick={onPrimaryAction}
+            className="bg-primary hover:bg-primary/90 text-white font-extrabold text-xs h-9 px-4 rounded-xl flex items-center gap-1.5"
+          >
+            {isTrial ? <Zap className="w-3.5 h-3.5" /> : <RefreshCw className="w-3.5 h-3.5" />}
+            <span>{primaryActionLabel}</span>
+          </Button>
+        </div>
+      )}
     </Card>
   );
 };

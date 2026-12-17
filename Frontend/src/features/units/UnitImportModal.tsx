@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../api';
+import { PlanLimitReachedModal } from '../../components/PlanLimitReachedModal';
 import {
   Dialog,
   DialogContent,
@@ -104,6 +105,8 @@ export const UnitImportModal: React.FC<UnitImportModalProps> = ({
   const [isParsing, setIsParsing] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [showLimitModal, setShowLimitModal] = useState(false);
+  const [limitMessage, setLimitMessage] = useState('');
   const [executionSummary, setExecutionSummary] = useState<ExecutionSummaryData | null>(null);
 
   const normalizeKey = (key: string): string => {
@@ -820,6 +823,14 @@ export const UnitImportModal: React.FC<UnitImportModalProps> = ({
       }
     },
     onError: (err: any) => {
+      const errMsg = err?.message || err?.response?.data?.error?.message || '';
+      const errCode = err?.code || err?.response?.data?.error?.code;
+      if (errCode === 'PLAN_LIMIT_EXCEEDED' || errMsg.toLowerCase().includes('limit')) {
+        onOpenChange(false);
+        setLimitMessage(errMsg || 'Import exceeds your current plan unit limit. Upgrade to continue.');
+        setShowLimitModal(true);
+        return;
+      }
       setErrorMessage(err?.message || 'Failed to import units. Please verify subscription limits.');
     },
   });
@@ -834,6 +845,7 @@ export const UnitImportModal: React.FC<UnitImportModalProps> = ({
   const vacantCount = parsedRows.filter((r) => r.status === 'Vacant').length;
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-6xl max-h-[92vh] flex flex-col p-6 overflow-hidden">
         <DialogHeader className="shrink-0 pb-3 border-b border-border/60">
@@ -1333,6 +1345,20 @@ export const UnitImportModal: React.FC<UnitImportModalProps> = ({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <PlanLimitReachedModal
+      isOpen={showLimitModal}
+      onClose={() => {
+        setShowLimitModal(false);
+        onOpenChange(true);
+      }}
+      message={limitMessage}
+      limitType="units"
+      onUpgraded={() => {
+        setShowLimitModal(false);
+        onOpenChange(true);
+      }}
+    />
+    </>
   );
 };
 

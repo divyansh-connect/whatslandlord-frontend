@@ -234,8 +234,8 @@ export const NewLeasePage: React.FC = () => {
           </div>
 
           <div className="flex justify-end pt-4 border-t">
-            <Button type="submit" disabled={createMutation.isPending}>
-              {createMutation.isPending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+            <Button type="submit" disabled={createMutation.isPending || success}>
+              {(createMutation.isPending || success) && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
               Create Lease & Schedule Move In
             </Button>
           </div>

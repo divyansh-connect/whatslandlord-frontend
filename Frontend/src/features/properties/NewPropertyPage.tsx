@@ -82,7 +82,7 @@ export const NewPropertyPage: React.FC = () => {
     mutationFn: (values: any) => {
       return api.property.create(values);
     },
-    onSuccess: async (createdProperty: any) => {
+    onSuccess: async (createdProperty: any, variables: any) => {
       if (docFile && createdProperty?.id) {
         try {
           const formData = new FormData();
@@ -101,7 +101,8 @@ export const NewPropertyPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['properties'] });
       queryClient.invalidateQueries({ queryKey: ['docs-all'] });
       setSuccess(true);
-      setTimeout(() => navigate({ to: '/properties' }), 2000);
+      const targetPath = variables?.status === 'Draft' ? '/properties/drafts' : '/properties';
+      setTimeout(() => navigate({ to: targetPath }), 1500);
     },
     onError: (err: any) => {
       const errMsg = err?.message || err?.response?.data?.error?.message || '';
@@ -139,6 +140,7 @@ export const NewPropertyPage: React.FC = () => {
   });
 
   const onSubmit = (values: PropertyFormInputs) => {
+    if (createMutation.isPending || success) return;
     const selectedOwner = owners.find((o) =>
       o.id === values.owner ||
       o.name === values.owner ||
@@ -178,7 +180,8 @@ export const NewPropertyPage: React.FC = () => {
 
   const handleSaveDraft = (e: React.MouseEvent) => {
     e.preventDefault();
-    const values = handleSubmit((formValues) => {
+    if (createMutation.isPending || success) return;
+    const values = handleSubmit(async (formValues) => {
       const selectedOwner = owners.find((o) =>
         o.id === formValues.owner ||
         o.name === formValues.owner ||
@@ -186,34 +189,38 @@ export const NewPropertyPage: React.FC = () => {
       );
       const ownerId = selectedOwner ? selectedOwner.id : formValues.owner;
 
-      createMutation.mutate({
-        name: formValues.name || 'Untitled Draft Property',
-        type: formValues.type || 'Apartment',
-        status: 'Draft',
-        ownerId,
-        ownershipPercentage: formValues.ownershipPercentage || 100,
-        managementCompany: formValues.managementCompany || '',
-        address: `${formValues.streetAddress || ''}, ${formValues.city || ''}, ${formValues.state || ''}, ${formValues.country || 'USA'}, ${formValues.zip || ''}`,
-        streetAddress: formValues.streetAddress || '',
-        city: formValues.city || '',
-        state: formValues.state || '',
-        country: formValues.country || 'USA',
-        zip: formValues.zip || '',
-        nycBin: formValues.nycBin,
-        yearBuilt: formValues.yearBuilt || undefined,
-        totalBuildings: formValues.totalBuildings || 1,
-        squareFootage: formValues.squareFootage || undefined,
-        purchasePrice: formValues.purchasePrice || 0,
-        currentValue: formValues.currentValue || 0,
-        monthlyExpenses: formValues.monthlyExpenses || 0,
-        image: imageFile || undefined,
-        paymentProvider,
-        paymentAccountId: paymentProvider === 'COMPANY_DEFAULT' ? undefined : paymentAccountId,
-        paymentAuthToken: paymentProvider === 'COMPANY_DEFAULT' ? undefined : paymentAuthToken,
-        paymentStatus,
-      });
-      navigate({ to: '/properties/drafts' });
-    })();
+      try {
+        await createMutation.mutateAsync({
+          name: formValues.name || 'Untitled Draft Property',
+          type: formValues.type || 'Apartment',
+          status: 'Draft',
+          ownerId,
+          ownershipPercentage: formValues.ownershipPercentage || 100,
+          managementCompany: formValues.managementCompany || '',
+          address: `${formValues.streetAddress || ''}, ${formValues.city || ''}, ${formValues.state || ''}, ${formValues.country || 'USA'}, ${formValues.zip || ''}`,
+          streetAddress: formValues.streetAddress || '',
+          city: formValues.city || '',
+          state: formValues.state || '',
+          country: formValues.country || 'USA',
+          zip: formValues.zip || '',
+          nycBin: formValues.nycBin,
+          yearBuilt: formValues.yearBuilt || undefined,
+          totalBuildings: formValues.totalBuildings || 1,
+          squareFootage: formValues.squareFootage || undefined,
+          purchasePrice: formValues.purchasePrice || 0,
+          currentValue: formValues.currentValue || 0,
+          monthlyExpenses: formValues.monthlyExpenses || 0,
+          image: imageFile || undefined,
+          paymentProvider,
+          paymentAccountId: paymentProvider === 'COMPANY_DEFAULT' ? undefined : paymentAccountId,
+          paymentAuthToken: paymentProvider === 'COMPANY_DEFAULT' ? undefined : paymentAuthToken,
+          paymentStatus,
+        });
+      } catch {
+        // Limit / validation errors handled by createMutation.onError
+      }
+    });
+    values();
   };
 
   return (
@@ -684,11 +691,11 @@ export const NewPropertyPage: React.FC = () => {
           </Button>
 
           <div className="flex space-x-3">
-            <Button type="button" variant="outline" onClick={handleSaveDraft} className="text-sm h-10 font-bold px-5">
+            <Button type="button" variant="outline" onClick={handleSaveDraft} disabled={createMutation.isPending || success} className="text-sm h-10 font-bold px-5">
               Save Draft
             </Button>
-            <Button type="submit" disabled={createMutation.isPending} className="text-sm h-10 font-bold px-6">
-              {createMutation.isPending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+            <Button type="submit" disabled={createMutation.isPending || success} className="text-sm h-10 font-bold px-6">
+              {(createMutation.isPending || success) && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
               Create Property
             </Button>
           </div>
@@ -699,7 +706,6 @@ export const NewPropertyPage: React.FC = () => {
       <PlanLimitReachedModal
         isOpen={showLimitModal}
         onClose={() => setShowLimitModal(false)}
-        onUpgrade={() => navigate({ to: '/subscriptions/plans' })}
         message={limitMessage}
         limitType="properties"
       />

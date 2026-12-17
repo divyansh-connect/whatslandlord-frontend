@@ -3,11 +3,13 @@ import { useQuery } from '@tanstack/react-query';
 import { Button } from '../../components/ui/Button';
 import { 
   Sparkles, Building2, Check, ArrowRight, Shield, Zap, 
-  Sun, Moon, Loader2, CreditCard, Lock, CheckCircle2
+  Sun, Moon, Loader2, CreditCard, Lock, CheckCircle2,
+  User, LayoutDashboard, LogOut
 } from 'lucide-react';
-import { useThemeStore } from '../../store/useStore';
+import { useAuthStore, useThemeStore } from '../../store/useStore';
 import api from '../../api';
 import { AcceptHostedModal } from '../../components/AcceptHostedModal';
+import { PlanUpgradeBadge } from '../../components/PlanUpgradeBadge';
 
 interface LandingPageProps {
   navigate: (path: string) => void;
@@ -15,11 +17,21 @@ interface LandingPageProps {
 
 export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
   const { theme, toggleTheme } = useThemeStore();
+  const { user, isAuthenticated, login, logout } = useAuthStore();
+
+  const getDashboardPath = (role?: string) => {
+    if (role === 'Owner') return '/owner';
+    if (role === 'Tenant') return '/tenant';
+    if (role === 'Maintenance Staff' || role === 'Staff') return '/staff/dashboard';
+    return '/';
+  };
 
   const { data: dbPlans = [] } = useQuery({
     queryKey: ['public-plans-landing'],
     queryFn: () => api.plans.getPublic(),
   });
+
+  const [billingCycle, setBillingCycle] = useState<'MONTHLY' | 'YEARLY'>('YEARLY');
 
   const standardCardFeatures = [
     'PROPERTY MANAGEMENT',
@@ -32,55 +44,101 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
   ];
 
   const defaultPlans = [
-    { 
-      name: '14-Day Free Trial', 
-      price: 0, 
+    {
+      name: 'Free Trial',
+      price: 0,
+      yearlyPrice: 0,
+      overagePricePerUnit: 0,
+      maxProperties: 10,
+      maxUnits: 10,
       billingCycle: '14 Days Free',
       badge: 'Free Trial',
       popular: false,
-      desc: 'Full 14-day access for property managers to evaluate platform capabilities.',
-      features: standardCardFeatures
+      features: standardCardFeatures,
     },
-    { 
-      name: 'Monthly Plan', 
-      price: 15, 
-      billingCycle: 'Monthly',
+    {
+      name: 'Tier 1',
+      price: 15,
+      yearlyPrice: 120,
+      overagePricePerUnit: 0,
+      maxProperties: 10,
+      maxUnits: 10,
+      billingCycle: 'Monthly / Annual',
       badge: 'Most Popular',
       popular: true,
-      desc: 'Complete property management solution billed flexibly month-to-month.',
-      features: standardCardFeatures
+      features: standardCardFeatures,
     },
-    { 
-      name: 'Yearly Plan', 
-      price: 120, 
-      billingCycle: 'Annual ($10/mo)',
-      badge: 'Best Value',
+    {
+      name: 'Tier 2',
+      price: 25,
+      yearlyPrice: 180,
+      overagePricePerUnit: 0,
+      maxProperties: 50,
+      maxUnits: 50,
+      billingCycle: 'Monthly / Annual',
+      badge: 'Growing Portfolios',
       popular: false,
-      desc: 'Save 33% with annual billing ($10/month billed annually at $120).',
-      features: standardCardFeatures
+      features: standardCardFeatures,
+    },
+    {
+      name: 'Tier 3',
+      price: 50,
+      yearlyPrice: 360,
+      overagePricePerUnit: 0,
+      maxProperties: 100,
+      maxUnits: 100,
+      billingCycle: 'Monthly / Annual',
+      badge: 'Large Portfolios',
+      popular: false,
+      features: standardCardFeatures,
+    },
+    {
+      name: 'Tier 4',
+      price: 75,
+      yearlyPrice: 600,
+      overagePricePerUnit: 0.5,
+      maxProperties: 999999,
+      maxUnits: 100,
+      billingCycle: 'Monthly / Annual',
+      badge: 'Enterprise Scale',
+      popular: false,
+      features: standardCardFeatures,
     },
   ];
 
-  const displayPlans = dbPlans.length > 0
-    ? dbPlans.map((p: any) => {
-        const isMonthly = p.name.toLowerCase().includes('monthly');
-        const isYearly = p.name.toLowerCase().includes('yearly') || p.name.toLowerCase().includes('annual');
-        return {
-          name: p.name,
-          price: p.price,
-          billingCycle: p.billingCycle || (isYearly ? 'Annual ($10/mo)' : isMonthly ? 'Monthly' : '14 Days Free'),
-          badge: isMonthly ? 'Most Popular' : (isYearly ? 'Best Value' : 'Free Trial'),
-          popular: isMonthly,
-          desc: p.features || 'Unlimited Properties & Units with full platform access.',
-          features: standardCardFeatures
-        };
-      })
-    : defaultPlans;
+  const displayPlans = (dbPlans.length > 0 ? dbPlans : defaultPlans).map((p: any, idx: number) => {
+    const isTrial = Number(p.price) === 0 || String(p.name || '').toLowerCase().includes('trial') || String(p.name || '').toLowerCase().includes('free');
+    const isTier1 = String(p.name || '').toLowerCase().includes('tier 1');
+    const isTier2 = String(p.name || '').toLowerCase().includes('tier 2');
+    const isTier3 = String(p.name || '').toLowerCase().includes('tier 3');
+    const isTier4 = String(p.name || '').toLowerCase().includes('tier 4') || Number(p.overagePricePerUnit || 0) > 0;
+    const monthlyPrice = Number(p.price || 0);
+    const yearlyTotal = Number(p.yearlyPrice ?? (monthlyPrice > 0 ? monthlyPrice * 12 : 0));
+    const parsedFeatures =
+      typeof p.features === 'string' && p.features.trim().length > 0
+        ? p.features.split(',').map((f: string) => f.trim()).filter(Boolean)
+        : standardCardFeatures;
+
+    return {
+      name: p.name,
+      isTrial,
+      isTier4,
+      price: monthlyPrice,
+      yearlyPrice: yearlyTotal,
+      overagePricePerUnit: Number(p.overagePricePerUnit ?? (isTier4 ? 0.5 : 0)),
+      maxProperties: p.maxProperties ?? 10,
+      maxUnits: p.maxUnits ?? 10,
+      badge: isTrial ? 'Free Trial' : isTier1 ? 'Most Popular' : isTier2 ? 'Growing Portfolios' : isTier3 ? 'Large Portfolios' : isTier4 ? 'Enterprise Scale' : idx === 1 ? 'Most Popular' : 'Plan',
+      popular: isTier1,
+      features: parsedFeatures.slice(0, 7),
+    };
+  });
 
   const [activeCardIndex, setActiveCardIndex] = useState<number>(1);
-  const [selectedCheckoutPlan, setSelectedCheckoutPlan] = useState<{name: string, price: number} | null>(null);
+  const [selectedCheckoutPlan, setSelectedCheckoutPlan] = useState<{ name: string; price: number; billingCycle: 'FREE_TRIAL' | 'MONTHLY' | 'YEARLY' } | null>(null);
 
   const [checkoutStep, setCheckoutStep] = useState<'form' | 'loading' | 'success'>('form');
+  const [redirectTarget, setRedirectTarget] = useState<'/' | '/login'>('/login');
   const [fullName, setFullName] = useState('');
   const [companyName, setCompanyName] = useState('');
   const [email, setEmail] = useState('');
@@ -126,9 +184,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
           phone: phone.trim(),
           address: address.trim(),
           password,
-          planName: selectedCheckoutPlan?.name || '14-Day Free Trial',
+          planName: selectedCheckoutPlan?.name || 'Free Trial',
+          billingCycle: 'FREE_TRIAL',
           price: 0,
         });
+        let loggedIn = false;
+        try {
+          await login(email.trim(), password);
+          loggedIn = true;
+        } catch {
+          loggedIn = false;
+        }
+        setRedirectTarget(loggedIn ? '/' : '/login');
         setCheckoutStep('success');
         setTimeout(() => {
           setSelectedCheckoutPlan(null);
@@ -139,17 +206,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
           setPassword('');
           setPhone('');
           setAddress('');
-          navigate('/login');
-        }, 1500);
+          navigate(loggedIn ? '/' : '/login');
+        }, 1200);
         return;
       }
 
       // 1. Request Hosted Token from Backend for Paid Plans
-      const selectedPlanLabel = selectedCheckoutPlan?.name || 'Monthly Plan';
+      const selectedPlanLabel = selectedCheckoutPlan?.name || 'Tier 1';
+      const selectedCycle = selectedCheckoutPlan?.billingCycle || billingCycle;
       const hostedData = await api.auth.createHostedPayment({
         amount: selectedCheckoutPlan?.price || 15,
         planName: selectedPlanLabel,
-        description: `SaaS Plan Subscription (${selectedPlanLabel}) for ${companyName.trim()}`,
+        billingCycle: selectedCycle,
+        description: `SaaS Plan Subscription (${selectedPlanLabel} - ${selectedCycle}) for ${companyName.trim()}`,
         email: email.trim(),
         companyName: companyName.trim(),
         contactName: fullName.trim(),
@@ -185,12 +254,21 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
         phone: phone.trim(),
         address: address.trim(),
         password,
-        planName: selectedCheckoutPlan?.name || 'Monthly Plan',
+        planName: selectedCheckoutPlan?.name || 'Tier 1',
+        billingCycle: selectedCheckoutPlan?.billingCycle || billingCycle,
         price: selectedCheckoutPlan?.price || 15,
         transactionId: txData.transactionId,
         authCode: txData.authCode,
         paymentAttemptId: paymentAttemptId || undefined,
       });
+      let loggedIn = false;
+      try {
+        await login(email.trim(), password);
+        loggedIn = true;
+      } catch {
+        loggedIn = false;
+      }
+      setRedirectTarget(loggedIn ? '/' : '/login');
       setCheckoutStep('success');
       setTimeout(() => {
         setSelectedCheckoutPlan(null);
@@ -202,8 +280,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
         setPhone('');
         setAddress('');
         setPaymentAttemptId('');
-        navigate('/login');
-      }, 1500);
+        navigate(loggedIn ? '/' : '/login');
+      }, 1200);
     } catch (err: any) {
       setCheckoutStep('form');
       setFormError(err?.response?.data?.message || err?.message || 'Payment verification or account registration failed.');
@@ -222,7 +300,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
         contactName: fullName.trim(),
         phone: phone.trim(),
         address: address.trim(),
-        planName: selectedCheckoutPlan?.name || 'Monthly Plan',
+        planName: selectedCheckoutPlan?.name || 'Tier 1',
+        billingCycle: selectedCheckoutPlan?.billingCycle || billingCycle,
       })
       .catch(() => {});
   };
@@ -240,7 +319,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
         contactName: fullName.trim(),
         phone: phone.trim(),
         address: address.trim(),
-        planName: selectedCheckoutPlan?.name || 'Monthly Plan',
+        planName: selectedCheckoutPlan?.name || 'Tier 1',
+        billingCycle: selectedCheckoutPlan?.billingCycle || billingCycle,
       })
       .catch(() => {});
   };
@@ -282,14 +362,45 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
             </svg>
           </div>
 
-          {/* Right Side Action (Theme Toggle Removed) */}
-          <div className="flex items-center space-x-4">
-            <Button 
-              onClick={() => navigate('/login')}
-              className="font-extrabold text-xs px-6 py-2.5 rounded-xl bg-[#0066ff] hover:bg-[#0052cc] text-white shadow-lg shadow-[#0066ff]/25 border-none uppercase tracking-wider"
-            >
-              Sign In
-            </Button>
+          {/* Right Side Action */}
+          <div className="flex items-center space-x-3">
+            {isAuthenticated && user ? (
+              <>
+                <PlanUpgradeBadge
+                  variant="landing"
+                  onNavigateToPlans={() => navigate('/admin/billing')}
+                />
+                <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/10 border border-white/15 text-white text-xs font-bold">
+                  <div className="w-6 h-6 rounded-full bg-[#0066ff]/30 border border-[#0066ff]/50 flex items-center justify-center text-[#60a5fa]">
+                    <User className="w-3.5 h-3.5" />
+                  </div>
+                  <span className="max-w-[160px] truncate">{user.name}</span>
+                </div>
+                <Button
+                  onClick={() => navigate(getDashboardPath(user.role))}
+                  className="font-extrabold text-xs px-4 sm:px-5 py-2.5 rounded-xl bg-[#0066ff] hover:bg-[#0052cc] text-white shadow-lg shadow-[#0066ff]/25 border-none uppercase tracking-wider flex items-center gap-1.5"
+                >
+                  <LayoutDashboard className="w-3.5 h-3.5" />
+                  <span>Dashboard</span>
+                </Button>
+                <Button
+                  onClick={logout}
+                  variant="ghost"
+                  className="font-bold text-xs px-3 py-2.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 border border-white/10 flex items-center gap-1.5"
+                  title="Sign Out"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span className="hidden md:inline">Sign Out</span>
+                </Button>
+              </>
+            ) : (
+              <Button 
+                onClick={() => navigate('/login')}
+                className="font-extrabold text-xs px-6 py-2.5 rounded-xl bg-[#0066ff] hover:bg-[#0052cc] text-white shadow-lg shadow-[#0066ff]/25 border-none uppercase tracking-wider"
+              >
+                Sign In
+              </Button>
+            )}
           </div>
         </div>
       </header>
@@ -306,26 +417,74 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
             Subscription Pricing Plans
           </h1>
           <p className="text-sm md:text-base text-slate-600 font-medium leading-relaxed">
-            Configure subscription plans, manage pricing structures, and create new offers for subscriber companies. Unlimited properties & units across all plans.
+            Choose the portfolio tier that matches your properties and units — start with a 14-day Free Trial or upgrade anytime.
           </p>
-        </div>
 
-        {/* 3 Pricing Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 w-full max-w-6xl pt-4">
-          {displayPlans.map((plan, idx) => {
-            const isSelected = activeCardIndex === idx;
-            return (
-              <div 
-                key={idx}
-                onClick={() => setActiveCardIndex(idx)}
-                className={`relative rounded-3xl p-8 border flex flex-col justify-between transition-all duration-300 cursor-pointer ${
-                  isSelected 
-                    ? 'bg-white border-[#0066ff] ring-4 ring-[#0066ff]/20 shadow-2xl shadow-[#0066ff]/15 scale-105 z-10' 
-                    : 'bg-white/90 border-[#d2e4f7] hover:border-[#0066ff]/40 hover:shadow-xl hover:scale-[1.02] shadow-md'
+          {/* Monthly / Yearly Toggle */}
+          <div className="pt-2 flex justify-center">
+            <div className="inline-flex items-center bg-white p-1.5 rounded-2xl border border-[#d2e4f7] shadow-sm">
+              <button
+                type="button"
+                onClick={() => setBillingCycle('MONTHLY')}
+                className={`px-4 py-2 rounded-xl text-xs font-extrabold transition ${
+                  billingCycle === 'MONTHLY'
+                    ? 'bg-[#0066ff] text-white shadow'
+                    : 'text-slate-600 hover:text-[#0f172a]'
                 }`}
               >
-                <div className="absolute -top-4 left-1/2 -translate-x-1/2 transition-all">
-                  <span className={`text-[11px] font-black uppercase tracking-wider px-4 py-1.5 rounded-full shadow-md transition-colors ${
+                Billed Monthly
+              </button>
+              <button
+                type="button"
+                onClick={() => setBillingCycle('YEARLY')}
+                className={`px-4 py-2 rounded-xl text-xs font-extrabold transition flex items-center gap-2 ${
+                  billingCycle === 'YEARLY'
+                    ? 'bg-[#0066ff] text-white shadow'
+                    : 'text-slate-600 hover:text-[#0f172a]'
+                }`}
+              >
+                <span>Billed Yearly</span>
+                <span className="text-[10px] bg-emerald-500 text-white px-2 py-0.5 rounded-full font-black">
+                  Save up to 40%
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* 5 Pricing Cards (Free Trial + Tier 1–4) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-5 w-full pt-4">
+          {displayPlans.map((plan, idx) => {
+            const isSelected = activeCardIndex === idx;
+            const isYearlyView = billingCycle === 'YEARLY' && !plan.isTrial;
+            const chargeAmount = plan.isTrial ? 0 : isYearlyView ? plan.yearlyPrice : plan.price;
+            const perMonthEquivalent = plan.isTrial
+              ? 0
+              : isYearlyView
+              ? Math.round((plan.yearlyPrice / 12) * 100) / 100
+              : plan.price;
+            const annualSavingsPct =
+              !plan.isTrial && plan.price > 0 && plan.yearlyPrice < plan.price * 12
+                ? Math.round(((plan.price * 12 - plan.yearlyPrice) / (plan.price * 12)) * 100)
+                : 0;
+            const propLimitLabel =
+              plan.maxProperties >= 999999 ? 'Unlimited Properties' : `Up to ${plan.maxProperties} Properties`;
+            const unitLimitLabel = plan.isTier4
+              ? `${plan.maxUnits} Units Included (+$${plan.overagePricePerUnit.toFixed(2)}/mo per extra unit)`
+              : `Up to ${plan.maxUnits} Units`;
+
+            return (
+              <div
+                key={plan.name || idx}
+                onClick={() => setActiveCardIndex(idx)}
+                className={`relative rounded-3xl p-6 border flex flex-col justify-between transition-all duration-300 cursor-pointer ${
+                  isSelected
+                    ? 'bg-white border-[#0066ff] ring-4 ring-[#0066ff]/20 shadow-2xl shadow-[#0066ff]/15 xl:scale-[1.03] z-10'
+                    : 'bg-white/95 border-[#d2e4f7] hover:border-[#0066ff]/40 hover:shadow-xl shadow-md'
+                }`}
+              >
+                <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 transition-all whitespace-nowrap">
+                  <span className={`text-[10px] font-black uppercase tracking-wider px-3.5 py-1 rounded-full shadow-md transition-colors ${
                     isSelected
                       ? 'bg-[#0066ff] text-white shadow-[#0066ff]/30'
                       : 'bg-slate-100 text-slate-600 border border-slate-200'
@@ -334,27 +493,57 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
                   </span>
                 </div>
 
-                <div className="space-y-6 pt-2">
-                  <div className="space-y-2 border-b border-[#e2e8f0] pb-6">
-                    <h3 className="text-xl font-black text-[#0f172a] pt-1">{plan.name}</h3>
-                    <div className="flex items-baseline gap-1 text-[#0f172a] pt-2">
-                      <span className="text-4xl font-black tracking-tight">
-                        ${plan.price === 120 ? '10' : plan.price}
+                <div className="space-y-4 pt-2">
+                  <div className="space-y-1.5 border-b border-[#e2e8f0] pb-4">
+                    <h3 className="text-lg font-black text-[#0f172a] pt-1">{plan.name}</h3>
+                    <div className="flex items-baseline gap-1 text-[#0f172a] pt-1">
+                      <span className="text-3xl font-black tracking-tight">
+                        ${perMonthEquivalent}
                       </span>
                       <span className="text-xs text-slate-500 font-bold">
-                        {plan.price === 0 ? '/ 14 days free' : (plan.price === 120 ? '/ month ($120/yr)' : '/ month')}
+                        {plan.isTrial ? '/ 14 days' : '/ month'}
                       </span>
+                    </div>
+                    {plan.isTrial ? (
+                      <p className="text-[11px] font-bold text-emerald-600">No Credit Card Needed</p>
+                    ) : isYearlyView ? (
+                      <div className="space-y-0.5">
+                        <p className="text-[11px] font-bold text-[#0066ff]">
+                          Billed Annually: ${plan.yearlyPrice} / Year
+                        </p>
+                        {annualSavingsPct > 0 && (
+                          <p className="text-[11px] font-black text-rose-600">
+                            Save {annualSavingsPct}% (or ${plan.price}/mo monthly)
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] font-bold text-slate-500">
+                        Billed Monthly (or ${Math.round((plan.yearlyPrice / 12) * 100) / 100}/mo yearly)
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Portfolio Limits Box */}
+                  <div className="rounded-2xl bg-[#f0f7ff] border border-[#cde3fd] p-3 space-y-1.5 text-[11px] font-extrabold text-[#0f172a]">
+                    <div className="flex items-center gap-1.5">
+                      <Building2 className="w-3.5 h-3.5 text-[#0066ff] shrink-0" />
+                      <span>{propLimitLabel}</span>
+                    </div>
+                    <div className="flex items-start gap-1.5">
+                      <Zap className="w-3.5 h-3.5 text-[#0066ff] shrink-0 mt-0.5" />
+                      <span>{unitLimitLabel}</span>
                     </div>
                   </div>
 
-                  <div className="space-y-3">
-                    <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+                  <div className="space-y-2">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
                       INCLUDED FEATURES:
                     </span>
-                    <ul className="space-y-3 text-xs font-semibold text-slate-700">
+                    <ul className="space-y-2 text-[11px] font-semibold text-slate-700">
                       {plan.features.map((feat, fIdx) => (
-                        <li key={fIdx} className="flex items-start gap-2.5">
-                          <CheckCircle2 className={`w-4 h-4 shrink-0 mt-0.5 transition-colors ${isSelected ? 'text-[#0066ff]' : 'text-slate-400'}`} />
+                        <li key={fIdx} className="flex items-start gap-2">
+                          <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 mt-0.5 transition-colors ${isSelected ? 'text-[#0066ff]' : 'text-slate-400'}`} />
                           <span className="leading-snug">{feat}</span>
                         </li>
                       ))}
@@ -362,20 +551,24 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
                   </div>
                 </div>
 
-                <div className="pt-8">
-                  <Button 
+                <div className="pt-6">
+                  <Button
                     onClick={(e) => {
                       e.stopPropagation();
                       setActiveCardIndex(idx);
-                      setSelectedCheckoutPlan({ name: plan.name, price: plan.price });
+                      setSelectedCheckoutPlan({
+                        name: plan.name,
+                        price: chargeAmount,
+                        billingCycle: plan.isTrial ? 'FREE_TRIAL' : billingCycle,
+                      });
                     }}
-                    className={`w-full py-3.5 rounded-xl font-extrabold text-xs uppercase tracking-wider transition border-none ${
-                      isSelected 
-                        ? 'bg-[#0066ff] text-white hover:bg-[#0052cc] shadow-lg shadow-[#0066ff]/25' 
+                    className={`w-full py-3 rounded-xl font-extrabold text-xs uppercase tracking-wider transition border-none ${
+                      isSelected
+                        ? 'bg-[#0066ff] text-white hover:bg-[#0052cc] shadow-lg shadow-[#0066ff]/25'
                         : 'bg-slate-900 text-white hover:bg-[#0066ff]'
                     }`}
                   >
-                    {plan.price === 0 ? 'Start Free Trial' : `Select ${plan.name}`}
+                    {plan.isTrial ? 'Start Free Trial' : `Get ${plan.name}`}
                   </Button>
                 </div>
               </div>
@@ -422,7 +615,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
                   <Check className="w-6 h-6 stroke-[3]" />
                 </div>
                 <h4 className="font-extrabold text-lg text-[#0f172a]">Registration Successful!</h4>
-                <p className="text-xs text-slate-500 font-medium">Redirecting to login portal...</p>
+                <p className="text-xs text-slate-500 font-medium">
+                  {redirectTarget === '/' ? 'Signing you in and opening your dashboard...' : 'Redirecting to login portal...'}
+                </p>
               </div>
             ) : checkoutStep === 'loading' ? (
               <div className="py-12 text-center space-y-3">

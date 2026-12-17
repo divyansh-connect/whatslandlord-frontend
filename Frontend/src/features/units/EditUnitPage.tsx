@@ -1819,8 +1819,8 @@ export const EditUnitPage: React.FC = () => {
             <ArrowLeft className="w-4 h-4" /> Cancel
           </Button>
 
-          <Button type="submit" disabled={updateMutation.isPending} className="font-extrabold px-6">
-            {updateMutation.isPending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+          <Button type="submit" disabled={updateMutation.isPending || success} className="font-extrabold px-6">
+            {(updateMutation.isPending || success) && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
             Save Changes
           </Button>
         </div>

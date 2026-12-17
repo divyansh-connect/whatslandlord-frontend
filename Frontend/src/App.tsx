@@ -91,6 +91,12 @@ const queryClient = new QueryClient({
   }),
   mutationCache: new MutationCache({
     onError: (error: any) => {
+      const errCode = error?.code || error?.response?.data?.error?.code;
+      const errMsg = String(error?.message || error?.response?.data?.error?.message || '');
+      // Plan limit errors are handled directly by PlanLimitReachedModal on each screen
+      if (errCode === 'PLAN_LIMIT_EXCEEDED' || errMsg.toLowerCase().includes('limit reached')) {
+        return;
+      }
       // Global alert fallback (will trigger overridden window.alert)
       alert(error.message || 'Operation failed');
     }

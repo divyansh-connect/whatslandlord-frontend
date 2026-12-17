@@ -277,7 +277,31 @@ const AccessDeniedPage: React.FC = () => {
 };
 
 // --- PUBLIC/AUTH WRAPPER ---
-const PublicWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+const PublicWrapper: React.FC<{ children: React.ReactNode; redirectIfAuthenticated?: boolean }> = ({
+  children,
+  redirectIfAuthenticated = false,
+}) => {
+  const { isAuthenticated, user } = useAuthStore();
+  const navigate = useNavigate();
+
+  React.useEffect(() => {
+    if (redirectIfAuthenticated && isAuthenticated && user) {
+      if (user.role === 'Owner') {
+        navigate({ to: '/owner' });
+      } else if (user.role === 'Tenant') {
+        navigate({ to: '/tenant' });
+      } else if (user.role === 'Maintenance Staff' || user.role === 'Staff') {
+        navigate({ to: '/staff/dashboard' });
+      } else {
+        navigate({ to: '/' });
+      }
+    }
+  }, [redirectIfAuthenticated, isAuthenticated, user, navigate]);
+
+  if (redirectIfAuthenticated && isAuthenticated && user) {
+    return null;
+  }
+
   return <AuthLayout>{children}</AuthLayout>;
 };
 
@@ -332,6 +356,24 @@ const ProtectedWrapper: React.FC<{ children: React.ReactNode }> = ({ children })
       }
     }
   }, [isAuthenticated, user, location.pathname, navigate]);
+
+  // Sync live subscription / account status on mount and tab revisit
+  React.useEffect(() => {
+    if (!isAuthenticated || !user?.id) return;
+    useAuthStore.getState().syncSessionStatus();
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        useAuthStore.getState().syncSessionStatus();
+      }
+    };
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    return () => {
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    };
+  }, [isAuthenticated, user?.id]);
 
   if (!isAuthenticated) {
     return null;
@@ -496,7 +538,7 @@ const loginRoute = createRoute({
   component: () => {
     const navigate = useNavigate();
     return (
-      <PublicWrapper>
+      <PublicWrapper redirectIfAuthenticated>
         <LoginPage navigate={(path) => navigate({ to: path })} />
       </PublicWrapper>
     );
@@ -2948,6 +2990,8 @@ const SubscriptionPlansPage: React.FC = () => {
   const { t } = useTranslation();
   const [plans, setPlans] = React.useState<any[]>([]);
   const [loading, setLoading] = React.useState<boolean>(true);
+  const [editingPlan, setEditingPlan] = React.useState<any>(null);
+  const [saving, setSaving] = React.useState(false);
 
   const fetchPlans = React.useCallback(async () => {
     try {
@@ -2965,6 +3009,29 @@ const SubscriptionPlansPage: React.FC = () => {
     fetchPlans();
   }, [fetchPlans]);
 
+  const handleSavePlan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPlan?.id) return;
+    try {
+      setSaving(true);
+      await api.plans.update(editingPlan.id, {
+        name: editingPlan.name,
+        price: Number(editingPlan.price || 0),
+        yearlyPrice: Number(editingPlan.yearlyPrice || 0),
+        overagePricePerUnit: Number(editingPlan.overagePricePerUnit || 0),
+        maxProperties: Number(editingPlan.maxProperties || 999999),
+        maxUnits: Number(editingPlan.maxUnits || 999999),
+        features: editingPlan.features,
+      });
+      setEditingPlan(null);
+      await fetchPlans();
+    } catch (err) {
+      console.error('Failed to update plan:', err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -2978,42 +3045,97 @@ const SubscriptionPlansPage: React.FC = () => {
       ) : plans.length === 0 ? (
         <div className="p-6 text-xs text-muted-foreground bg-card border rounded-xl">No active subscription plans found.</div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {plans.map(p => (
-            <div key={p.id} className="bg-card border rounded-xl p-6 shadow-sm flex flex-col justify-between hover:shadow-md transition">
-              <div className="space-y-4">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <h3 className="font-extrabold text-lg text-foreground">{p.name}</h3>
-                    <p className="text-[10px] text-muted-foreground font-semibold uppercase mt-0.5">{p.billingCycle}</p>
-                  </div>
-                  <div className="flex items-center space-x-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-5">
+          {plans.map((p) => {
+            const isTrial = Number(p.price) === 0;
+            const yearly = Number(p.yearlyPrice ?? (p.price > 0 ? p.price * 12 : 0));
+            const perMoYearly = yearly > 0 ? Math.round((yearly / 12) * 100) / 100 : 0;
+            const overage = Number(p.overagePricePerUnit || 0);
+            const propLabel = (p.maxProperties ?? 999999) >= 999999 ? 'Unlimited' : `${p.maxProperties} Max`;
+            const unitLabel = overage > 0 ? `${p.maxUnits || 100} (+$${overage.toFixed(2)}/extra)` : (p.maxUnits ?? 999999) >= 999999 ? 'Unlimited' : `${p.maxUnits} Max`;
+
+            return (
+              <div key={p.id || p.name} className="bg-card border rounded-xl p-5 shadow-sm flex flex-col justify-between hover:shadow-md transition">
+                <div className="space-y-4">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <h3 className="font-extrabold text-base text-foreground">{p.name}</h3>
+                      <p className="text-[10px] text-muted-foreground font-semibold uppercase mt-0.5">{p.billingCycle}</p>
+                    </div>
                     <StatusBadge status="Active" />
                   </div>
-                </div>
-                <div className="flex items-baseline text-foreground">
-                  <span className="text-3xl font-extrabold tracking-tight">${p.price}</span>
-                  <span className="ml-1 text-xs text-muted-foreground font-semibold">
-                    {p.price === 0 ? '/ 14 days free' : (p.price === 120 ? '/ year ($10/mo)' : '/ month')}
-                  </span>
-                </div>
-                <div className="space-y-2 text-xs font-medium border-t pt-4">
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Properties Limit</span>
-                    <span className="font-bold text-primary">Unlimited</span>
+                  <div>
+                    <div className="flex items-baseline text-foreground">
+                      <span className="text-3xl font-extrabold tracking-tight">${p.price}</span>
+                      <span className="ml-1 text-xs text-muted-foreground font-semibold">
+                        {isTrial ? '/ 14 days free' : '/ month'}
+                      </span>
+                    </div>
+                    {!isTrial && yearly > 0 && (
+                      <p className="text-[11px] font-bold text-primary mt-0.5">
+                        Yearly: ${perMoYearly}/mo (${yearly}/yr)
+                      </p>
+                    )}
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Units Limit</span>
-                    <span className="font-bold text-primary">Unlimited</span>
-                  </div>
-                  <div className="pt-2">
-                    <span className="text-muted-foreground text-[10px] uppercase font-bold tracking-wide">{t('subscriptionsPage.featuresIncluded')}</span>
-                    <p className="font-bold text-foreground mt-1 text-[11px] leading-relaxed">{p.features}</p>
+                  <div className="space-y-2 text-xs font-medium border-t pt-3">
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Properties Limit</span>
+                      <span className="font-bold text-primary">{propLabel}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Units Limit</span>
+                      <span className="font-bold text-primary text-right">{unitLabel}</span>
+                    </div>
+                    <div className="pt-2">
+                      <span className="text-muted-foreground text-[10px] uppercase font-bold tracking-wide">{t('subscriptionsPage.featuresIncluded')}</span>
+                      <p className="font-semibold text-foreground mt-1 text-[11px] leading-relaxed line-clamp-4">{p.features}</p>
+                    </div>
                   </div>
                 </div>
+                {p.id && (
+                  <div className="pt-4 mt-4 border-t">
+                    <Button type="button" variant="outline" size="sm" onClick={() => setEditingPlan({ ...p })} className="w-full text-xs font-bold">
+                      <Edit className="w-3.5 h-3.5 mr-1.5" /> Edit Tier & Limits
+                    </Button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {editingPlan && (
+        <div className="fixed inset-0 z-[9999] bg-black/60 flex items-center justify-center p-4" onClick={() => setEditingPlan(null)}>
+          <form onSubmit={handleSavePlan} onClick={(e) => e.stopPropagation()} className="bg-card border rounded-2xl p-6 w-full max-w-md space-y-4 shadow-2xl">
+            <h3 className="text-base font-extrabold">Edit Plan: {editingPlan.name}</h3>
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold uppercase text-muted-foreground">Monthly Price ($)</label>
+                <input type="number" step="0.01" value={editingPlan.price} onChange={(e) => setEditingPlan({ ...editingPlan, price: e.target.value })} className="w-full p-2 rounded-lg border bg-secondary font-bold" />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold uppercase text-muted-foreground">Yearly Price ($)</label>
+                <input type="number" step="0.01" value={editingPlan.yearlyPrice ?? 0} onChange={(e) => setEditingPlan({ ...editingPlan, yearlyPrice: e.target.value })} className="w-full p-2 rounded-lg border bg-secondary font-bold" />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold uppercase text-muted-foreground">Max Properties (999999=Unl.)</label>
+                <input type="number" value={editingPlan.maxProperties} onChange={(e) => setEditingPlan({ ...editingPlan, maxProperties: e.target.value })} className="w-full p-2 rounded-lg border bg-secondary font-bold" />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold uppercase text-muted-foreground">Max / Base Units</label>
+                <input type="number" value={editingPlan.maxUnits} onChange={(e) => setEditingPlan({ ...editingPlan, maxUnits: e.target.value })} className="w-full p-2 rounded-lg border bg-secondary font-bold" />
+              </div>
+              <div className="col-span-2 space-y-1">
+                <label className="text-[10px] font-bold uppercase text-muted-foreground">Overage $/unit above base (Tier 4 = 0.50)</label>
+                <input type="number" step="0.01" value={editingPlan.overagePricePerUnit ?? 0} onChange={(e) => setEditingPlan({ ...editingPlan, overagePricePerUnit: e.target.value })} className="w-full p-2 rounded-lg border bg-secondary font-bold" />
               </div>
             </div>
-          ))}
+            <div className="flex justify-end gap-2 pt-2 border-t">
+              <Button type="button" variant="outline" onClick={() => setEditingPlan(null)}>Cancel</Button>
+              <Button type="submit" disabled={saving}>{saving ? 'Saving...' : 'Save Changes'}</Button>
+            </div>
+          </form>
         </div>
       )}
     </div>
@@ -3102,6 +3224,7 @@ const SubscriptionInvoicesPage: React.FC = () => {
   const [companies, setCompanies] = React.useState<any[]>([]);
   const [loading, setLoading] = React.useState<boolean>(true);
   const [showCreate, setShowCreate] = React.useState<boolean>(false);
+  const [submitting, setSubmitting] = React.useState<boolean>(false);
   const [newInvoice, setNewInvoice] = React.useState({ companyId: '', companyName: '', amount: '', status: 'Paid', dueDate: '', transactionId: '' });
 
   const fetchInvoices = React.useCallback(async () => {
@@ -3138,8 +3261,9 @@ const SubscriptionInvoicesPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newInvoice.companyName || !newInvoice.amount) return;
+    if (submitting || !newInvoice.companyName || !newInvoice.amount) return;
     try {
+      setSubmitting(true);
       await api.saasInvoices.create({
         companyId: newInvoice.companyId,
         companyName: newInvoice.companyName,
@@ -3153,6 +3277,8 @@ const SubscriptionInvoicesPage: React.FC = () => {
       setNewInvoice({ companyId: companies[0]?.id || '', companyName: companies[0]?.name || '', amount: '', status: 'Paid', dueDate: '', transactionId: '' });
     } catch (err) {
       console.error(err);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -3302,7 +3428,7 @@ const SubscriptionInvoicesPage: React.FC = () => {
           </div>
           <div className="border-t pt-4 flex justify-end space-x-2">
             <Button type="button" variant="outline" onClick={() => setShowCreate(false)}>Cancel</Button>
-            <Button type="submit">Publish Invoice</Button>
+            <Button type="submit" disabled={submitting}>{submitting ? 'Publishing...' : 'Publish Invoice'}</Button>
           </div>
         </form>
       )}
@@ -3726,6 +3852,7 @@ const PlatformUsersPage: React.FC = () => {
   const [companies, setCompanies] = React.useState<any[]>([]);
   const [loading, setLoading] = React.useState<boolean>(true);
   const [showCreate, setShowCreate] = React.useState<boolean>(false);
+  const [submitting, setSubmitting] = React.useState<boolean>(false);
   const [newUser, setNewUser] = React.useState({ name: '', email: '', role: 'Admin', companyId: '' });
   const [deleteUserId, setDeleteUserId] = React.useState<string | null>(null);
 
@@ -3754,8 +3881,9 @@ const PlatformUsersPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newUser.name || !newUser.email || !newUser.companyId) return;
+    if (submitting || !newUser.name || !newUser.email || !newUser.companyId) return;
     try {
+      setSubmitting(true);
       await api.companyUsers.create({
         companyId: newUser.companyId,
         name: newUser.name,
@@ -3767,6 +3895,8 @@ const PlatformUsersPage: React.FC = () => {
       setNewUser({ name: '', email: '', role: 'Admin', companyId: companies[0]?.id || '' });
     } catch (err) {
       console.error(err);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -3864,7 +3994,7 @@ const PlatformUsersPage: React.FC = () => {
           </div>
           <div className="border-t pt-4 flex justify-end space-x-2">
             <Button type="button" variant="outline" onClick={() => setShowCreate(false)}>Cancel</Button>
-            <Button type="submit">Create User</Button>
+            <Button type="submit" disabled={submitting}>{submitting ? 'Creating...' : 'Create User'}</Button>
           </div>
         </form>
       )}

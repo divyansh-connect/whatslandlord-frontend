@@ -13,6 +13,7 @@ import { Select } from '../../components/ui/Select';
 import { Button } from '../../components/ui/Button';
 import { Loader2, ArrowLeft, ChevronDown, Plus, CreditCard, ShieldCheck, Eye, EyeOff } from 'lucide-react';
 import { QuickAddOwnerModal } from '../../components/QuickAddOwnerModal';
+import { PlanLimitReachedModal } from '../../components/PlanLimitReachedModal';
 
 const optionalNumberRegister = {
   setValueAs: (v: any) => (v === '' || v === null || v === undefined || isNaN(Number(v)) ? undefined : Number(v)),
@@ -60,6 +61,8 @@ export const EditPropertyPage: React.FC<{ propertyId?: string }> = ({ propertyId
   const [loadingProperty, setLoadingProperty] = useState(true);
   const [showAdditionalDetails, setShowAdditionalDetails] = useState(false);
   const [isAddOwnerModalOpen, setIsAddOwnerModalOpen] = useState(false);
+  const [showLimitModal, setShowLimitModal] = useState(false);
+  const [limitMessage, setLimitMessage] = useState('');
 
   // Property-Wise Payment Integration State
   const [paymentProvider, setPaymentProvider] = useState<string>('COMPANY_DEFAULT');
@@ -165,6 +168,14 @@ export const EditPropertyPage: React.FC<{ propertyId?: string }> = ({ propertyId
       queryClient.invalidateQueries({ queryKey: ['docs-all'] });
       setSuccess(true);
       setTimeout(() => navigate({ to: '/properties' }), 2000);
+    },
+    onError: (err: any) => {
+      const errMsg = err?.message || err?.response?.data?.error?.message || '';
+      const errCode = err?.code || err?.response?.data?.error?.code;
+      if (errCode === 'PLAN_LIMIT_EXCEEDED' || errMsg.toLowerCase().includes('limit reached')) {
+        setLimitMessage(errMsg || 'Property limit reached for your active subscription plan.');
+        setShowLimitModal(true);
+      }
     },
   });
 
@@ -680,8 +691,8 @@ export const EditPropertyPage: React.FC<{ propertyId?: string }> = ({ propertyId
           </Button>
 
           <div className="flex space-x-2">
-            <Button type="submit" disabled={updateMutation.isPending}>
-              {updateMutation.isPending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+            <Button type="submit" disabled={updateMutation.isPending || success}>
+              {(updateMutation.isPending || success) && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
               Save Changes
             </Button>
           </div>
@@ -695,6 +706,12 @@ export const EditPropertyPage: React.FC<{ propertyId?: string }> = ({ propertyId
           const displayName = newOwner.name || `${newOwner.firstName || ''} ${newOwner.lastName || ''}`.trim() || newOwner.id;
           setValue('owner', displayName, { shouldValidate: true });
         }}
+      />
+      <PlanLimitReachedModal
+        isOpen={showLimitModal}
+        onClose={() => setShowLimitModal(false)}
+        message={limitMessage}
+        limitType="properties"
       />
     </div>
   );

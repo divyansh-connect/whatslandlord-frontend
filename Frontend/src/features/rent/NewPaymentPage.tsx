@@ -414,10 +414,10 @@ export const NewPaymentPage: React.FC = () => {
           {/* Button states: disabled and muted after click */}
           <Button 
             type="submit" 
-            disabled={recordMutation.isPending}
-            className={`${recordMutation.isPending ? 'opacity-50 cursor-not-allowed bg-slate-400 hover:bg-slate-400' : ''}`}
+            disabled={recordMutation.isPending || success}
+            className={`${(recordMutation.isPending || success) ? 'opacity-50 cursor-not-allowed bg-slate-400 hover:bg-slate-400' : ''}`}
           >
-            {recordMutation.isPending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+            {(recordMutation.isPending || success) && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
             {recordMutation.isPending ? 'Recording Payment...' : 'Record Payment Receipt'}
           </Button>
         </div>

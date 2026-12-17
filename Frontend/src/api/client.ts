@@ -1,4 +1,4 @@
-import { useAuthStore } from '../store/useStore';
+import { getStoredUserString, useAuthStore } from '../store/useStore';
 
 const getBaseUrl = () => {
   return import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
@@ -35,7 +35,7 @@ async function handleUnauthorized(): Promise<boolean> {
 
 export const apiClient = {
   getHeaders: () => {
-    const userStr = sessionStorage.getItem('user');
+    const userStr = getStoredUserString();
     const token = userStr ? JSON.parse(userStr).token : null;
     return {
       'Content-Type': 'application/json',
@@ -44,7 +44,7 @@ export const apiClient = {
   },
 
   getAuthHeaders: (): Record<string, string> => {
-    const userStr = sessionStorage.getItem('user');
+    const userStr = getStoredUserString();
     const token = userStr ? JSON.parse(userStr).token : null;
     return token ? { 'Authorization': `Bearer ${token}` } : {};
   },
@@ -142,9 +142,10 @@ export const apiClient = {
     if (response && response.status === 401 && !url.includes('/auth/login')) {
       const refreshed = await handleUnauthorized();
       if (refreshed) {
+        const freshHeaders: any = isFormData ? apiClient.getAuthHeaders() : apiClient.getHeaders();
         response = await fetch(`${BASE_URL}${url}`, {
           method: 'POST',
-          headers,
+          headers: freshHeaders,
           body: isFormData ? data : JSON.stringify(data),
         });
       }
@@ -184,9 +185,10 @@ export const apiClient = {
     if (response && response.status === 401) {
       const refreshed = await handleUnauthorized();
       if (refreshed) {
+        const freshHeaders: any = isFormData ? apiClient.getAuthHeaders() : apiClient.getHeaders();
         response = await fetch(`${BASE_URL}${url}`, {
           method: 'PUT',
-          headers,
+          headers: freshHeaders,
           body: isFormData ? data : data ? JSON.stringify(data) : undefined,
         });
       }
@@ -212,9 +214,10 @@ export const apiClient = {
     if (response.status === 401) {
       const refreshed = await handleUnauthorized();
       if (refreshed) {
+        const freshHeaders: any = isFormData ? apiClient.getAuthHeaders() : apiClient.getHeaders();
         response = await fetch(`${BASE_URL}${url}`, {
           method: 'PATCH',
-          headers,
+          headers: freshHeaders,
           body: isFormData ? data : data ? JSON.stringify(data) : undefined,
         });
       }

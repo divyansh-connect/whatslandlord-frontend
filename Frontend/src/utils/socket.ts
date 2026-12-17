@@ -1,5 +1,5 @@
 import { io, Socket } from 'socket.io-client';
-import { useAuthStore } from '../store/useStore';
+import { getStoredUserString, useAuthStore } from '../store/useStore';
 
 let socketInstance: Socket | null = null;
 
@@ -11,7 +11,7 @@ export const getSocket = (): Socket => {
     const getToken = () => {
       const user = useAuthStore.getState().user;
       if (user?.token) return user.token;
-      const userStr = sessionStorage.getItem('user');
+      const userStr = getStoredUserString();
       return userStr ? JSON.parse(userStr).token : null;
     };
 

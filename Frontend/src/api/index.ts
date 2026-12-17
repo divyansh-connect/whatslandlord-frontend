@@ -1,9 +1,10 @@
 import { mockApi } from './mockApi';
 import { apiClient } from './client';
+import { getStoredUserString } from '../store/useStore';
 
 const getActiveCompanyId = (): string | null => {
   try {
-    const userStr = sessionStorage.getItem('user');
+    const userStr = getStoredUserString();
     if (!userStr) return null;
     const u = JSON.parse(userStr);
     if (u.companyId) return u.companyId;
@@ -22,7 +23,7 @@ const getActiveCompanyId = (): string | null => {
 
 const isDemoManager = (): boolean => {
   try {
-    const userStr = sessionStorage.getItem('user');
+    const userStr = getStoredUserString();
     if (!userStr) return false;
     const u = JSON.parse(userStr);
     const email = (u.email || '').toLowerCase();
@@ -91,7 +92,7 @@ export const softDeleteToBin = async (payload: {
   data?: any;
   deletedBy?: string;
 }) => {
-  const userStr = sessionStorage.getItem('user');
+  const userStr = getStoredUserString();
   let userName = 'Property Manager';
   if (userStr) {
     try {
@@ -352,6 +353,13 @@ export const api = {
       } catch (e) {
         return null;
       }
+    },
+    checkLimit: async (
+      payload: number | { count: number; propertyId?: string; buildingId?: string; unitNumbers?: string[] }
+    ) => {
+      const body = typeof payload === 'number' ? { count: payload } : payload;
+      const res: any = await apiClient.post('/units/check-limit', body);
+      return res.data;
     },
     create: async (data: any) => {
       const res: any = await apiClient.post('/units', data);
@@ -3059,6 +3067,27 @@ export const api = {
       const res: any = await apiClient.delete(`/superadmin/plans/${id}`);
       return res.data;
     },
+    initiateUpgrade: async (data: { planName?: string; billingCycle?: 'MONTHLY' | 'YEARLY'; invoiceId?: string; platform?: string }) => {
+      const res: any = await apiClient.post('/superadmin/upgrade/accept-hosted-token', data);
+      return res.data;
+    },
+    confirmUpgrade: async (data: { planName?: string; billingCycle?: 'MONTHLY' | 'YEARLY'; invoiceId?: string; transactionId: string; authCode?: string; paymentAttemptId?: string }) => {
+      const res: any = await apiClient.post('/superadmin/upgrade/confirm', data);
+      return res.data;
+    },
+    logUpgradeAttempt: async (data: {
+      paymentAttemptId?: string;
+      status: 'FAILED' | 'CANCELLED';
+      failureReason?: string;
+      transactionId?: string;
+      authCode?: string;
+      planName?: string;
+      billingCycle?: 'MONTHLY' | 'YEARLY';
+      amount?: number;
+    }) => {
+      const res: any = await apiClient.post('/superadmin/upgrade/log-attempt', data);
+      return res.data;
+    },
   },
 
 
@@ -4007,7 +4036,7 @@ export const api = {
     get: async () => {
       const getStoredUser = () => {
         try {
-          const s = sessionStorage.getItem('user') || localStorage.getItem('user');
+          const s = getStoredUserString();
           return s ? JSON.parse(s) : null;
         } catch {
           return null;
@@ -4305,6 +4334,8 @@ export const api = {
     createHostedPayment: async (data: {
       amount: number;
       planName: string;
+      billingCycle?: string;
+      planType?: string;
       description?: string;
       email?: string;
       companyName?: string;
@@ -4327,6 +4358,8 @@ export const api = {
       phone?: string;
       address?: string;
       planName?: string;
+      billingCycle?: string;
+      planType?: string;
     }) => {
       const res: any = await apiClient.post('/auth/payment-attempt', data);
       return res.data;

@@ -439,8 +439,8 @@ export const EditTenantPage: React.FC = () => {
           <Button type="button" variant="ghost" onClick={() => navigate({ to: '/tenants' })} className="flex items-center gap-1">
             <ArrowLeft className="w-4 h-4" /> Cancel
           </Button>
-          <Button type="submit" disabled={updateMutation.isPending}>
-            {updateMutation.isPending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+          <Button type="submit" disabled={updateMutation.isPending || success}>
+            {(updateMutation.isPending || success) && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
             Save Changes
           </Button>
         </div>

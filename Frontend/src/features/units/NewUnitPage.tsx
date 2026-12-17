@@ -26,6 +26,7 @@ import {
   ChevronDown,
   ChevronUp,
   AlertTriangle,
+  AlertCircle,
   Lock,
   Clock,
   X,
@@ -272,6 +273,7 @@ export const NewUnitPage: React.FC = () => {
 
   const [showLimitModal, setShowLimitModal] = useState(false);
   const [limitMessage, setLimitMessage] = useState('');
+  const [submitError, setSubmitError] = useState('');
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   const handleToggleGlobalLateFee = (unitId: string, enabled: boolean) => {
@@ -453,10 +455,22 @@ export const NewUnitPage: React.FC = () => {
       setPropertyError('');
     }
 
+    const seenUnitNums = new Map<string, string[]>();
+    unitItems.forEach((item) => {
+      const normNum = item.unitNumber.trim().toLowerCase();
+      if (normNum) {
+        seenUnitNums.set(normNum, [...(seenUnitNums.get(normNum) || []), item.id]);
+      }
+    });
+
     unitItems.forEach((item) => {
       let hasError = false;
+      const normNum = item.unitNumber.trim().toLowerCase();
       if (!item.unitNumber.trim()) {
         errors[`unitNumber_${item.id}`] = `Unit Number is required`;
+        hasError = true;
+      } else if ((seenUnitNums.get(normNum)?.length || 0) > 1) {
+        errors[`unitNumber_${item.id}`] = `Duplicate unit '${item.unitNumber.trim()}' in form`;
         hasError = true;
       }
       if (!item.rentAmount || item.rentAmount <= 0) {
@@ -500,6 +514,16 @@ export const NewUnitPage: React.FC = () => {
       const bldObj = buildings.find((b) => b.id === targetBuildingId);
 
       const createdUnits: any[] = [];
+
+      // Full atomic pre-flight check BEFORE creating any single unit (SaaS plan limit, property capacity, and duplicate unit numbers)
+      if (unitItems.length > 0) {
+        await api.unit.checkLimit({
+          count: unitItems.length,
+          propertyId,
+          buildingId: targetBuildingId,
+          unitNumbers: unitItems.map((item) => item.unitNumber.trim()),
+        });
+      }
 
       for (const item of unitItems) {
         const unitDataPayload = {
@@ -651,17 +675,24 @@ export const NewUnitPage: React.FC = () => {
     },
     onError: (err: any) => {
       const errMsg = err?.message || err?.response?.data?.error?.message || '';
-      if (errMsg.toLowerCase().includes('limit reached') || err?.code === 'PLAN_LIMIT_EXCEEDED' || err?.response?.data?.error?.code === 'PLAN_LIMIT_EXCEEDED') {
+      const errCode = err?.code || err?.response?.data?.error?.code;
+      if (errMsg.toLowerCase().includes('limit reached') || errCode === 'PLAN_LIMIT_EXCEEDED') {
+        setSubmitError('');
         setLimitMessage(errMsg || 'Unit creation limit reached for your active subscription plan.');
         setShowLimitModal(true);
+      } else {
+        setSubmitError(errMsg || 'Unable to save units. Please review your entries.');
       }
     },
   });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitError('');
     if (validateForm()) {
       createMutation.mutate();
+    } else {
+      setSubmitError('Please fix the highlighted unit errors before saving.');
     }
   };
 
@@ -677,6 +708,13 @@ export const NewUnitPage: React.FC = () => {
           { label: 'Add Unit' },
         ]}
       />
+
+      {submitError && (
+        <div className="bg-rose-500/10 border border-rose-500/30 text-rose-500 p-4 rounded-2xl text-sm font-semibold flex items-center gap-3 shadow-sm">
+          <AlertCircle className="w-5 h-5 shrink-0" />
+          <span>{submitError}</span>
+        </div>
+      )}
 
       {success && (
         <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 p-4 rounded-2xl text-sm font-semibold flex items-center gap-3 animate-fade-in shadow-lg">
@@ -1860,11 +1898,11 @@ export const NewUnitPage: React.FC = () => {
                 Cancel
               </Button>
 
-              <Button type="submit" disabled={createMutation.isPending} className="px-6 font-bold h-10 text-sm">
-                {createMutation.isPending ? (
+              <Button type="submit" disabled={createMutation.isPending || success} className="px-6 font-bold h-10 text-sm">
+                {(createMutation.isPending || success) ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                    {unitItems.length > 1 ? `Saving ${unitItems.length} Units...` : 'Saving Unit...'}
+                    {success ? 'Redirecting...' : unitItems.length > 1 ? `Saving ${unitItems.length} Units...` : 'Saving Unit...'}
                   </>
                 ) : unitItems.length > 1 ? (
                   `Save ${unitItems.length} Units`
@@ -1925,7 +1963,6 @@ export const NewUnitPage: React.FC = () => {
       <PlanLimitReachedModal
         isOpen={showLimitModal}
         onClose={() => setShowLimitModal(false)}
-        onUpgrade={() => navigate({ to: '/subscriptions/plans' })}
         message={limitMessage}
         limitType="units"
       />
