@@ -16,6 +16,19 @@
     },
     "production": {
       "autoIncrement": true
+    },
+    "communications-staging": {
+      "distribution": "internal",
+      "environment": "preview",
+      "android": {
+        "buildType": "apk",
+        "gradleCommand": ":app:assembleCommunicationsStagingRelease"
+      },
+      "env": {
+        "EXPO_NO_DOTENV": "1",
+        "EXPO_PUBLIC_COMMUNICATIONS_URL": "https://property.whatslandlord.com/communications-staging/team/",
+        "EXPO_PUBLIC_NUMBER_PILOT": "true"
+      }
     }
   },
   "submit": {

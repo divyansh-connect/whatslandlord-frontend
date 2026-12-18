@@ -535,7 +535,7 @@ export const InvoicesScreen = () => {
               </View>
             )}
 
-            <TouchableOpacity
+            {process.env.EXPO_PUBLIC_NUMBER_PILOT !== 'true' && <TouchableOpacity
               style={[styles.closeModalBtn, { backgroundColor: '#10b981', marginBottom: 8 }]}
               onPress={() => {
                 const phone = (selectedInvoice?.tenantPhone || selectedInvoice?.phone || '15550199').replace(/\D/g, '');
@@ -546,7 +546,7 @@ export const InvoicesScreen = () => {
               }}
             >
               <Text style={styles.closeModalBtnText} allowFontScaling={false}>💬 Send WhatsApp Payment Link</Text>
-            </TouchableOpacity>
+            </TouchableOpacity>}
 
             <TouchableOpacity style={styles.closeModalBtn} onPress={() => setSelectedInvoice(null)}>
               <Text style={styles.closeModalBtnText} allowFontScaling={false}>Close Invoice</Text>

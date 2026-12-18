@@ -7,7 +7,9 @@
     "tunnel": "node --max-old-space-size=8192 ./node_modules/expo/bin/cli start --tunnel",
     "android": "node --max-old-space-size=8192 ./node_modules/expo/bin/cli run:android",
     "ios": "node --max-old-space-size=8192 ./node_modules/expo/bin/cli run:ios",
-    "web": "node --max-old-space-size=8192 ./node_modules/expo/bin/cli start --web"
+    "web": "node --max-old-space-size=8192 ./node_modules/expo/bin/cli start --web",
+    "eas-build-pre-install": "node scripts/check-staging.cjs",
+    "eas-build-post-install": "node scripts/prepare-staging-webview.cjs"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",

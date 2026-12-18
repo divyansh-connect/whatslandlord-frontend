@@ -1,3 +1,5 @@
+import {CompanyCommunicationsSetup} from './components/CompanyCommunicationsSetup';
+import {Modal,ScrollView} from 'react-native';
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, Platform, LogBox, Dimensions, StatusBar as RNStatusBar, BackHandler, Keyboard, AppState } from 'react-native';
 import Constants from 'expo-constants';
@@ -68,6 +70,12 @@ import { InactiveTenantsScreen } from './screens/InactiveTenantsScreen';
 import { NavigationDrawer } from './components/NavigationDrawer';
 import SubscriptionGuardModal from './components/SubscriptionGuardModal';
 
+const EmployeeCommunications =
+  Platform.OS === 'android' && process.env.EXPO_PUBLIC_NUMBER_PILOT === 'true' &&
+  process.env.EXPO_PUBLIC_COMMUNICATIONS_URL
+    ? require('./components/EmployeeCommunications').EmployeeCommunications
+    : null;
+
 const getAndroidNavBarInset = (screenHeight, windowHeight) => {
   if (Platform.OS !== 'android') return 0;
   const sH = screenHeight || Dimensions.get('screen').height;
@@ -90,6 +98,8 @@ export default function App() {
   const { user, isAuthenticated, isLoaded, initializeAuth } = useAuthStore();
   const { theme, language } = useThemeStore();
   const [showSplash, setShowSplash] = useState(true);
+  const [commsOpen,setCommsOpen]=useState(false);
+  useEffect(()=>{setCommsOpen(false)},[user?.id,user?.companyId]);
   const [activeTab, setActiveTab] = useState('dashboard');
   const [activeSubTab, setActiveSubTab] = useState(null);
   const [currentInspectionId, setCurrentInspectionId] = useState(null);
@@ -747,6 +757,14 @@ export default function App() {
       <StatusBar style={isDarkMode ? 'light' : 'dark'} />
 
 
+      {activeTab==='dashboard'&&user?.role==='Property Manager'&&user?.isPrimary&&user?.companyId&&<TouchableOpacity onPress={()=>setCommsOpen(true)} style={{padding:12}}><Text style={{color:'#2563eb'}}>Communications setup (optional)</Text></TouchableOpacity>}
+      <Modal visible={!!(commsOpen&&user?.role==='Property Manager'&&user?.isPrimary&&user?.companyId)} onRequestClose={()=>setCommsOpen(false)} animationType='slide'><ScrollView contentContainerStyle={{padding:20,paddingTop:48}}>{user?.companyId&&<CompanyCommunicationsSetup key={user.id+user.companyId} companyId={user.companyId} onDone={()=>setCommsOpen(false)}/>}</ScrollView></Modal>
+      {activeTab === 'dashboard' && !commsOpen && EmployeeCommunications && (
+          <EmployeeCommunications
+            key={JSON.stringify([user?.companyId, user?.id, user?.role])}
+            user={user}
+          />
+        )}
       {/* Main Screen Content */}
       <View style={[styles.content, activeTab !== 'dashboard' && styles.nonDashboardContent]}>
         {renderScreen()}

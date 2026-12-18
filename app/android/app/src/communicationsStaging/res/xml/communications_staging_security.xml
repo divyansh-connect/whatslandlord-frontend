@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <!-- Never trust a production API certificate, including on JS fallback paths. -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">whatslandlord-backend-production.up.railway.app</domain>
+        <domain includeSubdomains="true">whatsland-backend-production.up.railway.app</domain>
+        <domain includeSubdomains="true">doorloop-backend-production-5d5d.up.railway.app</domain>
+        <trust-anchors />
+    </domain-config>
+</network-security-config>

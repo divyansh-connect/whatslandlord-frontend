@@ -4,6 +4,14 @@ apply plugin: "com.facebook.react"
 
 def projectRoot = rootDir.getAbsoluteFile().getParentFile().getAbsolutePath()
 
+// A missing staging environment must leave the staging task unavailable.
+def isCommunicationsStaging = System.getenv('EAS_BUILD_PROFILE') == 'communications-staging'
+if (isCommunicationsStaging) {
+    providers.exec {
+        commandLine 'node', new File(projectRoot, 'scripts/check-staging.cjs')
+    }.result.get().assertNormalExitValue()
+}
+
 /**
  * This is the configuration block to customize your React Native Android app.
  * By default you don't need to apply any configuration, just uncomment the lines you need.
@@ -112,13 +120,35 @@ android {
         release {
             // Caution! In production, you need to generate your own keystore file.
             // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // Staging requires EAS release signing. Never fall back to the debug key.
+            if (!isCommunicationsStaging) {
+                signingConfig signingConfigs.debug
+            }
             def enableShrinkResources = findProperty('android.enableShrinkResourcesInReleaseBuilds') ?: 'false'
             shrinkResources enableShrinkResources.toBoolean()
             minifyEnabled enableMinifyInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
             def enablePngCrunchInRelease = findProperty('android.enablePngCrunchInReleaseBuilds') ?: 'true'
             crunchPngs enablePngCrunchInRelease.toBoolean()
+        }
+    }
+    // Only this flavor merges src/communicationsStaging (manifest and network policy).
+    if (isCommunicationsStaging) {
+        flavorDimensions 'deployment'
+        productFlavors {
+            communicationsStaging {
+                dimension 'deployment'
+                applicationIdSuffix '.staging'
+            }
+        }
+        def chrome = file('../../node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebChromeClient.java')
+        def nav = new File(chrome.parentFile, 'RNCWebViewClient.java')
+        def teamUrl = 'https://property.whatslandlord.com/communications-staging/team/'
+        if (!chrome.isFile() || !chrome.getText('UTF-8').contains('isEmployeeAudioOrigin(') ||
+            !chrome.getText('UTF-8').contains('"' + teamUrl + '".equals(mWebView.getUrl())') ||
+            !nav.isFile() || !nav.getText('UTF-8').contains('WhatsLandlordEmployeeTest/1') ||
+            !nav.getText('UTF-8').contains('return !"' + teamUrl + '".equals(url);')) {
+            throw new GradleException('Missing staging WebView microphone guard. Run the staging post-install hook.')
         }
     }
     packagingOptions {

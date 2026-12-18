@@ -1,3 +1,4 @@
+import {CompanyCommunicationsFields} from './CompanyCommunicationsFields';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -815,6 +816,8 @@ export const CompanySignupModal = ({ visible, onClose, onRegistered }) => {
                   </View>
                 </View>
 
+                <CompanyCommunicationsFields options={null} value={{phoneNumberId:null,profileId:null}} onChange={()=>{}} disabled />
+                <Text style={styles.inputLabel}>Optional: after registration, sign in and open Communications setup on your dashboard.</Text>
                 <TouchableOpacity style={styles.submitBtn} activeOpacity={0.85} onPress={handleFormSubmit}>
                   <Text style={styles.submitBtnText}>
                     {selectedPlan?.price === 0

@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <application
+        android:label="WhatsLandlord Staging"
+        android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/communications_staging_security"
+        tools:replace="android:label,android:usesCleartextTraffic" />
+</manifest>
