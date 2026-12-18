@@ -14,6 +14,7 @@ import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/Tabs';
 import { useAuthStore, useCompanyStore } from '../../store/useStore';
+import { AcceptHostedModal } from '../../components/AcceptHostedModal';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
@@ -242,23 +243,18 @@ export const TenantPaymentsPage: React.FC = () => {
 
   // Form states
   const [paymentOption, setPaymentOption] = useState<'full' | 'partial'>('full');
-  const [amount, setAmount] = useState('1850');
-  const [method, setMethod] = useState<'ACH' | 'Credit Card' | 'Debit Card'>('ACH');
+  const [amount, setAmount] = useState('0');
+  const [selectedProvider, setSelectedProvider] = useState<string>('');
+  const [paidGatewayLabel, setPaidGatewayLabel] = useState<string>('');
   const [receiptNumber, setReceiptNumber] = useState('');
+  const [gatewayError, setGatewayError] = useState('');
 
-  // ACH Fields
-  const [achHolderName, setAchHolderName] = useState('');
-  const [achBankName, setAchBankName] = useState('');
-  const [achRoutingNumber, setAchRoutingNumber] = useState('');
-  const [achAccountNumber, setAchAccountNumber] = useState('');
-  const [achAccountType, setAchAccountType] = useState('Checking');
-
-  // Card Fields
-  const [cardholderName, setCardholderName] = useState('');
-  const [cardNumber, setCardNumber] = useState('');
-  const [cardExpiry, setCardExpiry] = useState('');
-  const [cardCvv, setCardCvv] = useState('');
-  const [cardZip, setCardZip] = useState('');
+  // Authorize.Net Accept Hosted state
+  const [authNetHosted, setAuthNetHosted] = useState<{ open: boolean; token: string; hostedUrl?: string; environment?: string; amount: number }>({
+    open: false,
+    token: '',
+    amount: 0,
+  });
 
   // Sync amount with option
   React.useEffect(() => {
@@ -268,31 +264,76 @@ export const TenantPaymentsPage: React.FC = () => {
   }, [outstandingBalance, paymentOption]);
 
   const amountNum = Number(amount) || 0;
-  const fee = method === 'ACH' 
-    ? 0 
-    : method === 'Credit Card' 
-      ? Number((amountNum * 0.029).toFixed(2)) 
-      : 4.99;
-  const total = amountNum + fee;
+  const total = amountNum;
 
-  // Active Gateway query for property-wise payments (falls back to company)
+  // Active Gateway query for property-wise payments (or company integrations)
   const tenantPropertyId = profile?.propertyId || profile?.unit?.propertyId;
   const { data: activeGateway } = useQuery({
     queryKey: ['active-tenant-gateway', tenantPropertyId],
     queryFn: () => api.tenantPayments.getActiveGateway(tenantPropertyId),
   });
 
-  const isOnlineGatewayActive = Boolean(
-    activeGateway &&
-    activeGateway.provider &&
-    activeGateway.provider !== 'MANUAL' &&
-    activeGateway.provider !== 'COMPANY_DEFAULT' &&
-    ['RAZORPAY', 'STRIPE', 'AUTHORIZE_NET'].includes(activeGateway.provider)
-  );
+  const availableGateways: Array<{ provider: string; source?: string; propertyName?: string }> = React.useMemo(() => {
+    if (Array.isArray(activeGateway?.availableGateways) && activeGateway.availableGateways.length > 0) {
+      return activeGateway.availableGateways;
+    }
+    if (activeGateway?.provider && ['RAZORPAY', 'STRIPE', 'AUTHORIZE_NET'].includes(activeGateway.provider)) {
+      return [activeGateway];
+    }
+    return [];
+  }, [activeGateway]);
 
-  // Inject Razorpay JS SDK dynamically if Manager configured Razorpay
   React.useEffect(() => {
-    if (activeGateway?.provider === 'RAZORPAY') {
+    if (availableGateways.length > 0 && !availableGateways.some((g) => g.provider === selectedProvider)) {
+      setSelectedProvider(availableGateways[0].provider);
+    }
+  }, [availableGateways, selectedProvider]);
+
+  const isOnlineGatewayActive = availableGateways.length > 0;
+  const activeSelectedGateway = availableGateways.find((g) => g.provider === selectedProvider) || availableGateways[0];
+
+  // Handle Stripe Checkout redirect return (?stripe_status=success&stripe_session_id=...)
+  const stripeHandledRef = React.useRef(false);
+  React.useEffect(() => {
+    if (typeof window === 'undefined' || stripeHandledRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get('stripe_status');
+    const sessionId = params.get('stripe_session_id');
+    const propIdFromQuery = params.get('property_id') || tenantPropertyId;
+
+    if (status === 'cancelled') {
+      stripeHandledRef.current = true;
+      window.history.replaceState({}, '', window.location.pathname);
+      setGatewayError('Stripe payment was cancelled. No charge or payment entry was recorded.');
+      setIsOpen(true);
+      setStep('details');
+    } else if (status === 'success' && sessionId) {
+      stripeHandledRef.current = true;
+      window.history.replaceState({}, '', window.location.pathname);
+      setIsOpen(true);
+      setStep('processing');
+      setProcessingMsg('Verifying Stripe payment...');
+      api.tenantPayments
+        .verifyStripePayment({ sessionId, propertyId: propIdFromQuery || undefined })
+        .then((res: any) => {
+          queryClient.invalidateQueries({ queryKey: ['tenant-payments-list'] });
+          queryClient.invalidateQueries({ queryKey: ['tenant-dashboard-metrics'] });
+          queryClient.invalidateQueries({ queryKey: ['invoices-list'] });
+          setPaidGatewayLabel('Stripe');
+          setReceiptNumber(res?.referenceNumber || `STRIPE-${sessionId}`);
+          setAmount(String(res?.amount ?? amountNum));
+          setStep('receipt');
+        })
+        .catch((err: any) => {
+          setStep('details');
+          setGatewayError(err?.response?.data?.message || err?.message || 'Stripe verification failed.');
+        });
+    }
+  }, [tenantPropertyId]);
+
+  // Inject Razorpay JS SDK dynamically if RAZORPAY is among active gateways
+  React.useEffect(() => {
+    if (availableGateways.some((g) => g.provider === 'RAZORPAY')) {
       const script = document.createElement('script');
       script.src = 'https://checkout.razorpay.com/v1/checkout.js';
       script.async = true;
@@ -303,15 +344,57 @@ export const TenantPaymentsPage: React.FC = () => {
         }
       };
     }
-  }, [activeGateway]);
+  }, [availableGateways]);
 
   const payMutation = useMutation({
     mutationFn: async () => {
-      if (!isOnlineGatewayActive) {
+      setGatewayError('');
+      if (!isOnlineGatewayActive || !activeSelectedGateway) {
         throw new Error('Online payment gateway is not configured yet. Please contact your property manager to enable online payments.');
       }
 
-      if (activeGateway?.provider === 'RAZORPAY' && (window as any).Razorpay) {
+      const provider = activeSelectedGateway.provider;
+
+      if (provider === 'AUTHORIZE_NET') {
+        setStep('processing');
+        setProcessingMsg('Connecting to Authorize.Net Accept Hosted...');
+        const hosted = await api.tenantPayments.createAuthorizeNetToken({
+          amount: total,
+          propertyId: tenantPropertyId,
+        });
+        if (!hosted?.token) {
+          throw new Error('Failed to start Authorize.Net checkout session.');
+        }
+        setIsOpen(false);
+        setStep('details');
+        setAuthNetHosted({
+          open: true,
+          token: hosted.token,
+          hostedUrl: hosted.hostedUrl,
+          environment: hosted.environment,
+          amount: total,
+        });
+        return { deferred: true };
+      }
+
+      if (provider === 'STRIPE') {
+        setStep('processing');
+        setProcessingMsg('Creating Stripe Checkout session...');
+        const session = await api.tenantPayments.createStripeSession({
+          amount: total,
+          propertyId: tenantPropertyId,
+        });
+        if (!session?.url) {
+          throw new Error('Failed to start Stripe Checkout session.');
+        }
+        window.location.href = session.url;
+        return { deferred: true };
+      }
+
+      if (provider === 'RAZORPAY') {
+        if (!(window as any).Razorpay) {
+          throw new Error('Razorpay SDK is still loading. Please try again in a moment.');
+        }
         setStep('processing');
         setProcessingMsg('Creating Razorpay secure order...');
         const orderData = await api.tenantPayments.createRazorpayOrder({
@@ -319,13 +402,13 @@ export const TenantPaymentsPage: React.FC = () => {
           currency: 'USD',
           propertyId: tenantPropertyId,
         });
-        
+
         return new Promise((resolve, reject) => {
           const options = {
             key: orderData.keyId,
             amount: orderData.amount,
             currency: orderData.currency || 'USD',
-            name: activeGateway?.propertyName || profile?.companyName || 'Rental Payment',
+            name: activeSelectedGateway?.propertyName || profile?.companyName || 'Rental Payment',
             description: `Rent Payment Transaction - ${profile?.unitDetails || 'Rent'}`,
             order_id: orderData.orderId,
             handler: async (response: any) => {
@@ -338,10 +421,19 @@ export const TenantPaymentsPage: React.FC = () => {
                   amount: total,
                   propertyId: tenantPropertyId,
                 });
-                resolve(verifyRes);
+                resolve({
+                  deferred: false,
+                  gateway: 'Razorpay',
+                  referenceNumber: verifyRes?.referenceNumber || `RAZORPAY-${response.razorpay_payment_id}`,
+                });
               } catch (err) {
                 reject(err);
               }
+            },
+            modal: {
+              ondismiss: () => {
+                reject(new Error('Razorpay checkout was cancelled. No payment was recorded.'));
+              },
             },
             prefill: {
               name: tenantName,
@@ -354,24 +446,30 @@ export const TenantPaymentsPage: React.FC = () => {
           };
           const rzp = new (window as any).Razorpay(options);
           rzp.on('payment.failed', function (res: any) {
-            reject(new Error(res.error?.description || 'Razorpay payment cancelled'));
+            setIsOpen(true);
+            reject(new Error(res.error?.description || 'Razorpay payment failed. No payment was recorded.'));
           });
+          setIsOpen(false);
           rzp.open();
         });
       }
 
-      throw new Error('Online payment gateway is not configured yet. Please contact your property manager to enable online payments.');
+      throw new Error('Online payment gateway is not configured yet.');
     },
-    onSuccess: () => {
+    onSuccess: (res: any) => {
+      if (res?.deferred) return;
       queryClient.invalidateQueries({ queryKey: ['tenant-payments-list'] });
       queryClient.invalidateQueries({ queryKey: ['tenant-dashboard-metrics'] });
       queryClient.invalidateQueries({ queryKey: ['invoices-list'] });
-      setReceiptNumber(`RCP-${Math.floor(100000 + Math.random() * 900000)}-ZTR`);
+      setPaidGatewayLabel(res?.gateway || 'Online Gateway');
+      setReceiptNumber(res?.referenceNumber || '');
+      setIsOpen(true);
       setStep('receipt');
     },
     onError: (err: any) => {
+      setIsOpen(true);
       setStep('details');
-      alert(err?.message || 'Transaction authorization failed. Please try again.');
+      setGatewayError(err?.response?.data?.message || err?.message || 'Transaction authorization failed. Please try again.');
     }
   });
 
@@ -488,16 +586,12 @@ export const TenantPaymentsPage: React.FC = () => {
                 <td class="val">${new Date().toLocaleString()}</td>
               </tr>
               <tr>
-                <td class="label">Payment Method</td>
-                <td class="val">${method}</td>
+                <td class="label">Payment Gateway</td>
+                <td class="val">${paidGatewayLabel || 'Online Gateway'}</td>
               </tr>
               <tr>
-                <td class="label">Base Rent</td>
+                <td class="label">Rent Paid</td>
                 <td class="val">$${amountNum.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-              </tr>
-              <tr>
-                <td class="label">Processing Fee</td>
-                <td class="val">$${fee.toFixed(2)}</td>
               </tr>
               <tr style="border-top: 1px solid #e5e7eb;">
                 <td class="label" style="font-size:12px; font-weight:800; color:#111827;">Total Charged</td>
@@ -519,18 +613,8 @@ export const TenantPaymentsPage: React.FC = () => {
 
   const handlePaymentSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setStep('processing');
-    setProcessingMsg('Initializing SSL handshaking...');
-    
-    setTimeout(() => {
-      setProcessingMsg('Verifying security credentials...');
-      setTimeout(() => {
-        setProcessingMsg('Authorizing transaction with secure gateway...');
-        setTimeout(() => {
-          payMutation.mutate();
-        }, 1200);
-      }, 1000);
-    }, 800);
+    setGatewayError('');
+    payMutation.mutate();
   };
 
   const columns: ColumnDef<any>[] = [
@@ -868,22 +952,56 @@ export const TenantPaymentsPage: React.FC = () => {
           <form onSubmit={handlePaymentSubmit} className="space-y-4 pt-2 text-xs font-semibold text-foreground">
             
             {/* Gateway Routing Indicator */}
+            {gatewayError && (
+              <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-[11px] font-bold">
+                {gatewayError}
+              </div>
+            )}
+
             {isOnlineGatewayActive ? (
-              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-secondary/30 border border-border text-xs">
-                <Shield className="w-4 h-4 text-emerald-500 shrink-0" />
-                <div className="flex-1">
-                  <span className="font-bold text-foreground">
-                    {activeGateway?.source === 'PROPERTY' && activeGateway?.propertyName
-                      ? `Direct Property Gateway: ${activeGateway.propertyName}`
-                      : 'Company Gateway (Option 2 Fallback)'}
-                  </span>
-                  <span className="text-[10px] text-muted-foreground block">
-                    Secured via {activeGateway?.provider?.replace('_', '.')}
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2 p-2.5 rounded-xl bg-secondary/30 border border-border text-xs">
+                  <Shield className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <div className="flex-1">
+                    <span className="font-bold text-foreground">
+                      {activeSelectedGateway?.source === 'PROPERTY' && activeSelectedGateway?.propertyName
+                        ? `Property Gateway: ${activeSelectedGateway.propertyName}`
+                        : 'Company Payment Gateway'}
+                    </span>
+                    <span className="text-[10px] text-muted-foreground block">
+                      Secured via {activeSelectedGateway?.provider === 'AUTHORIZE_NET' ? 'Authorize.Net' : activeSelectedGateway?.provider === 'STRIPE' ? 'Stripe' : 'Razorpay'}
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-bold text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                    Active
                   </span>
                 </div>
-                <span className="text-[10px] font-bold text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                  Active
-                </span>
+
+                {availableGateways.length > 1 && (
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold text-muted-foreground uppercase block">
+                      Choose Payment Gateway
+                    </label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {availableGateways.map((gw) => {
+                        const isSel = selectedProvider === gw.provider;
+                        const label = gw.provider === 'AUTHORIZE_NET' ? 'Authorize.Net' : gw.provider === 'STRIPE' ? 'Stripe' : 'Razorpay';
+                        return (
+                          <button
+                            key={gw.provider}
+                            type="button"
+                            onClick={() => setSelectedProvider(gw.provider)}
+                            className={`p-2.5 border rounded-xl text-[11px] font-extrabold transition ${
+                              isSel ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:border-primary/40'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs">
@@ -959,124 +1077,9 @@ export const TenantPaymentsPage: React.FC = () => {
               )}
             </div>
 
-            <div className="space-y-2">
-              <label className="text-xs font-bold text-muted-foreground uppercase block">{t('tenantPayments.paymentMethod')}</label>
-              <div className="grid grid-cols-3 gap-3">
-                {[
-                  { id: 'ACH', label: t('tenantPayments.achBank'), desc: '$0.00 fee', icon: <Landmark className="w-5 h-5" /> },
-                  { id: 'Credit Card', label: t('tenantPayments.creditCard'), desc: '2.9% fee', icon: <CreditCard className="w-5 h-5" /> },
-                  { id: 'Debit Card', label: t('tenantPayments.debitCard'), desc: '$4.99 fee', icon: <CreditCard className="w-5 h-5 text-indigo-500" /> },
-                ].map((tItem) => (
-                  <button
-                    key={tItem.id}
-                    type="button"
-                    onClick={() => setMethod(tItem.id as any)}
-                    className={`p-3 border rounded-xl flex flex-col items-center justify-center text-center gap-1 transition ${
-                      method === tItem.id ? 'border-primary bg-primary/5 text-primary' : 'border-border hover:border-primary/50'
-                    }`}
-                  >
-                    {tItem.icon}
-                    <span className="font-extrabold text-[10px] uppercase leading-none">{tItem.label}</span>
-                    <span className="text-[9px] text-muted-foreground font-semibold">{tItem.desc}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Dynamic Inputs based on Payment Method */}
-            {method === 'ACH' ? (
-              <div className="space-y-3 p-3 bg-secondary/15 rounded-xl border border-border">
-                <p className="text-[10px] font-extrabold uppercase text-primary">{t('tenantPayments.achInfo')}</p>
-                <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-muted-foreground">{t('tenantPayments.holderName')}</label>
-                  <Input required placeholder="E.g., Jane Doe" value={achHolderName} onChange={e => setAchHolderName(e.target.value)} />
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-[10px] uppercase font-bold text-muted-foreground">{t('tenantPayments.bank')}</label>
-                    <Select required value={achBankName} onChange={e => setAchBankName(e.target.value)}>
-                      <option value="">Select your bank</option>
-                      <option value="Chase">Chase</option>
-                      <option value="Bank of America">Bank of America</option>
-                      <option value="Wells Fargo">Wells Fargo</option>
-                      <option value="Citibank">Citibank</option>
-                      <option value="Capital One">Capital One</option>
-                      <option value="US Bank">U.S. Bank</option>
-                      <option value="PNC Bank">PNC Bank</option>
-                      <option value="TD Bank">TD Bank</option>
-                    </Select>
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[10px] uppercase font-bold text-muted-foreground">{t('tenantPayments.accountType')}</label>
-                    <Select value={achAccountType} onChange={e => setAchAccountType(e.target.value)}>
-                      <option value="Checking">{t('tenantPayments.checking')}</option>
-                      <option value="Savings">{t('tenantPayments.savings')}</option>
-                    </Select>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-[10px] uppercase font-bold text-muted-foreground">{t('tenantPayments.routingNumber')}</label>
-                    <Input required placeholder="9-digit routing" maxLength={9} value={achRoutingNumber} onChange={e => setAchRoutingNumber(e.target.value.replace(/\D/g, ''))} />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[10px] uppercase font-bold text-muted-foreground">{t('tenantPayments.accountNumber')}</label>
-                    <Input required placeholder="Account number" value={achAccountNumber} onChange={e => setAchAccountNumber(e.target.value.replace(/\D/g, ''))} />
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-3 p-3 bg-secondary/15 rounded-xl border border-border">
-                <p className="text-[10px] font-extrabold uppercase text-primary">{t('tenantPayments.cardDetails')}</p>
-                <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-muted-foreground">{t('tenantPayments.holderName')}</label>
-                  <Input required placeholder="E.g., Jane Doe" value={cardholderName} onChange={e => setCardholderName(e.target.value)} />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-muted-foreground">{t('tenantPayments.cardNumber')}</label>
-                  <div className="relative">
-                    <Input required placeholder="4111 2222 3333 4444" maxLength={19} value={cardNumber} onChange={e => {
-                      let val = e.target.value.replace(/\D/g, '');
-                      let formatted = val.match(/.{1,4}/g)?.join(' ') || val;
-                      setCardNumber(formatted.substring(0, 19));
-                    }} />
-                    <CreditCard className="absolute right-3 top-2.5 w-4.5 h-4.5 text-muted-foreground opacity-60 pointer-events-none" />
-                  </div>
-                </div>
-                <div className="grid grid-cols-3 gap-3">
-                  <div className="space-y-1 col-span-1">
-                    <label className="text-[10px] uppercase font-bold text-muted-foreground">{t('tenantPayments.expiry')}</label>
-                    <Input required placeholder="MM/YY" maxLength={5} value={cardExpiry} onChange={e => {
-                      let val = e.target.value.replace(/\D/g, '');
-                      if (val.length > 2) {
-                        val = val.substring(0,2) + '/' + val.substring(2,4);
-                      }
-                      setCardExpiry(val);
-                    }} />
-                  </div>
-                  <div className="space-y-1 col-span-1">
-                    <label className="text-[10px] uppercase font-bold text-muted-foreground">{t('tenantPayments.cvv')}</label>
-                    <Input required placeholder="123" type="password" maxLength={4} value={cardCvv} onChange={e => setCardCvv(e.target.value.replace(/\D/g, ''))} />
-                  </div>
-                  <div className="space-y-1 col-span-1">
-                    <label className="text-[10px] uppercase font-bold text-muted-foreground">{t('tenantPayments.billingZip')}</label>
-                    <Input required placeholder="12345" maxLength={5} value={cardZip} onChange={e => setCardZip(e.target.value.replace(/\D/g, ''))} />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Dynamic Fee & Total Summary */}
+            {/* Payment Total Summary (exact rent amount, no dummy fees) */}
             <div className="p-3 bg-secondary/10 border border-border rounded-xl space-y-1 text-xs font-semibold">
-              <div className="flex justify-between text-muted-foreground">
-                <span>{t('tenantPayments.baseRentAmount')}</span>
-                <span>${amountNum.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
-              </div>
-              <div className="flex justify-between text-muted-foreground">
-                <span>{t('tenantPayments.convenienceFee')} ({method})</span>
-                <span>${fee.toFixed(2)}</span>
-              </div>
-              <div className="flex justify-between text-foreground font-bold border-t pt-1 mt-1">
+              <div className="flex justify-between text-foreground font-bold">
                 <span>{t('tenantPayments.totalCharge')}</span>
                 <span className="text-emerald-500 font-extrabold">${total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
@@ -1095,7 +1098,9 @@ export const TenantPaymentsPage: React.FC = () => {
                 disabled={!isOnlineGatewayActive || amountNum <= 0 || amountNum > outstandingBalance || payMutation.isPending}
                 className={!isOnlineGatewayActive ? 'opacity-60 cursor-not-allowed bg-slate-400 dark:bg-slate-700' : ''}
               >
-                {!isOnlineGatewayActive ? 'Online Payment Unavailable' : t('tenantPayments.payRent')}
+                {!isOnlineGatewayActive
+                  ? 'Online Payment Unavailable'
+                  : `Proceed to Pay $${total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
               </Button>
             </div>
 
@@ -1126,24 +1131,16 @@ export const TenantPaymentsPage: React.FC = () => {
 
             <div className="p-4 bg-secondary/15 rounded-xl border border-border space-y-3 font-semibold text-xs">
               <div className="flex justify-between border-b pb-2">
-                <span className="text-muted-foreground">{t('tenantPayments.receiptNumber')}</span>
-                <span className="font-mono text-foreground font-bold">{receiptNumber}</span>
+                <span className="text-muted-foreground">Gateway Reference</span>
+                <span className="font-mono text-foreground font-bold">{receiptNumber || '—'}</span>
               </div>
               <div className="flex justify-between border-b pb-2">
-                <span className="text-muted-foreground">{t('tenantPayments.paymentMethod')}</span>
-                <span>{method}</span>
+                <span className="text-muted-foreground">Gateway</span>
+                <span>{paidGatewayLabel || 'Online Gateway'}</span>
               </div>
               <div className="flex justify-between border-b pb-2">
                 <span className="text-muted-foreground">{t('tenantPayments.dateTime')}</span>
                 <span>{new Date().toLocaleString()}</span>
-              </div>
-              <div className="flex justify-between border-b pb-2">
-                <span className="text-muted-foreground">{t('tenantPayments.baseRentAmount')}</span>
-                <span>${amountNum.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
-              </div>
-              <div className="flex justify-between border-b pb-2">
-                <span className="text-muted-foreground">{t('tenantPayments.convenienceFee')}</span>
-                <span>${fee.toFixed(2)}</span>
               </div>
               <div className="flex justify-between pt-1">
                 <span className="text-foreground font-bold">{t('tenantPayments.totalCharge')}</span>
@@ -1165,6 +1162,53 @@ export const TenantPaymentsPage: React.FC = () => {
           </div>
         )}
       </FormDialog>
+
+      <AcceptHostedModal
+        isOpen={authNetHosted.open}
+        onClose={() => setAuthNetHosted((prev) => ({ ...prev, open: false }))}
+        token={authNetHosted.token}
+        hostedUrl={authNetHosted.hostedUrl}
+        environment={authNetHosted.environment}
+        planName={activeSelectedGateway?.propertyName || 'Rent Payment'}
+        amount={authNetHosted.amount}
+        orderLabel="Rent Payment"
+        hideCycleSuffix={true}
+        successSubtitle="Verifying rent payment settlement..."
+        onSuccess={async (txData) => {
+          setAuthNetHosted((prev) => ({ ...prev, open: false }));
+          setIsOpen(true);
+          setStep('processing');
+          setProcessingMsg('Verifying Authorize.Net transaction...');
+          try {
+            const verifyRes: any = await api.tenantPayments.verifyAuthorizeNetPayment({
+              transactionId: txData.transactionId,
+              amount: authNetHosted.amount,
+              propertyId: tenantPropertyId,
+            });
+            queryClient.invalidateQueries({ queryKey: ['tenant-payments-list'] });
+            queryClient.invalidateQueries({ queryKey: ['tenant-dashboard-metrics'] });
+            queryClient.invalidateQueries({ queryKey: ['invoices-list'] });
+            setPaidGatewayLabel('Authorize.Net');
+            setReceiptNumber(verifyRes?.referenceNumber || `AUTHNET-${txData.transactionId}`);
+            setStep('receipt');
+          } catch (err: any) {
+            setStep('details');
+            setGatewayError(err?.response?.data?.message || err?.message || 'Authorize.Net verification failed.');
+          }
+        }}
+        onCancel={() => {
+          setAuthNetHosted((prev) => ({ ...prev, open: false }));
+          setGatewayError('Authorize.Net checkout was cancelled. No payment was recorded.');
+          setIsOpen(true);
+          setStep('details');
+        }}
+        onFailure={(errMsg) => {
+          setAuthNetHosted((prev) => ({ ...prev, open: false }));
+          setGatewayError(errMsg || 'Authorize.Net payment failed. No payment was recorded.');
+          setIsOpen(true);
+          setStep('details');
+        }}
+      />
     </div>
   );
 };

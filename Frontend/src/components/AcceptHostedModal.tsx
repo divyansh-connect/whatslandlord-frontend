@@ -19,6 +19,9 @@ interface AcceptHostedModalProps {
   environment?: string;
   planName: string;
   amount: number;
+  orderLabel?: string;
+  hideCycleSuffix?: boolean;
+  successSubtitle?: string;
   onSuccess: (txData: { transactionId: string; authCode?: string }) => void;
   onCancel: () => void;
   onFailure: (errorMsg: string, transactionId?: string) => void;
@@ -32,6 +35,9 @@ export const AcceptHostedModal: React.FC<AcceptHostedModalProps> = ({
   environment,
   planName,
   amount,
+  orderLabel = 'Plan Subscription',
+  hideCycleSuffix = false,
+  successSubtitle = 'Activating your Manager SaaS Workspace...',
   onSuccess,
   onCancel,
   onFailure,
@@ -212,14 +218,14 @@ export const AcceptHostedModal: React.FC<AcceptHostedModalProps> = ({
         {/* Order Summary Bar */}
         <div className="bg-slate-100 dark:bg-slate-950/80 px-6 py-3 border-b border-slate-200 dark:border-white/5 flex justify-between items-center text-xs font-bold shrink-0">
           <div>
-            <span className="text-slate-500 uppercase text-[10px] tracking-wider block">Plan Subscription</span>
+            <span className="text-slate-500 uppercase text-[10px] tracking-wider block">{orderLabel}</span>
             <span className="text-slate-900 dark:text-white text-sm font-extrabold">{planName}</span>
           </div>
           <div className="text-right">
             <span className="text-slate-500 uppercase text-[10px] tracking-wider block">Total Amount</span>
             <span className="text-emerald-600 dark:text-emerald-400 text-lg font-black">
-              ${amount}
-              {isYearly ? '/yr' : '/mo'}
+              ${Number(amount || 0).toLocaleString(undefined, { minimumFractionDigits: hideCycleSuffix ? 2 : 0, maximumFractionDigits: 2 })}
+              {!hideCycleSuffix && (isYearly ? '/yr' : '/mo')}
             </span>
           </div>
         </div>
@@ -243,7 +249,7 @@ export const AcceptHostedModal: React.FC<AcceptHostedModalProps> = ({
               </div>
               <div>
                 <h4 className="font-black text-lg text-slate-900 dark:text-white">Payment Approved!</h4>
-                <p className="text-xs text-slate-500 mt-1">Activating your Manager SaaS Workspace...</p>
+                <p className="text-xs text-slate-500 mt-1">{successSubtitle}</p>
               </div>
             </div>
           )}

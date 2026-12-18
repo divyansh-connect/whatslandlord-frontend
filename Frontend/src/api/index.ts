@@ -514,7 +514,7 @@ export const api = {
         const res: any = await apiClient.get(url);
         return res.data;
       } catch (e) {
-        return { provider: 'MANUAL', options: ['ACH', 'Credit Card', 'Debit Card'] };
+        return { provider: 'NONE', availableGateways: [], source: 'NONE' };
       }
     },
     createRazorpayOrder: async (data: { amount: number; currency?: string; propertyId?: string }) => {
@@ -525,11 +525,27 @@ export const api = {
       const res: any = await apiClient.post('/payments/verify-razorpay', data);
       return res.data;
     },
+    createStripeSession: async (data: { amount: number; propertyId?: string }) => {
+      const res: any = await apiClient.post('/payments/stripe-session', data);
+      return res.data;
+    },
+    verifyStripePayment: async (data: { sessionId: string; propertyId?: string }) => {
+      const res: any = await apiClient.post('/payments/verify-stripe', data);
+      return res.data;
+    },
+    createAuthorizeNetToken: async (data: { amount: number; propertyId?: string }) => {
+      const res: any = await apiClient.post('/payments/authorizenet-token', data);
+      return res.data;
+    },
+    verifyAuthorizeNetPayment: async (data: { transactionId: string; amount: number; propertyId?: string }) => {
+      const res: any = await apiClient.post('/payments/verify-authorizenet', data);
+      return res.data;
+    },
     payRent: async (data: any) => {
       const res: any = await apiClient.post('/payments', {
         amount: data.amount,
         baseAmount: data.baseAmount,
-        method: data.method,
+        paymentMethod: data.method,
       });
       return res.data;
     },
