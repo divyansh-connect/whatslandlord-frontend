@@ -34,17 +34,21 @@ export const PlanLimitReachedModal: React.FC<PlanLimitReachedModalProps> = ({
   if (!isOpen && !showUpgradeModal) return null;
 
   const resolvedPlan = currentPlan || user?.planName || 'Free Trial';
+  const isTier4 = String(resolvedPlan).toLowerCase().includes('tier 4');
   const userMaxProp = (user as any)?.maxProperties;
   const userMaxUnits = (user as any)?.maxUnits;
-  const resolvedLimit =
+  const rawLimit =
     maxLimit !== undefined
       ? maxLimit
       : limitType === 'properties'
-      ? userMaxProp ?? 10
-      : userMaxUnits ?? 10;
+      ? userMaxProp ?? (isTier4 ? 200 : 10)
+      : userMaxUnits ?? (isTier4 ? 200 : 10);
+  const resolvedLimit = isTier4 && (rawLimit >= 999999 || (limitType === 'units' && rawLimit === 100)) ? 200 : rawLimit;
   const limitDisplay = resolvedLimit >= 999999 ? 'Unlimited' : `${resolvedLimit} Max`;
 
-  const defaultMessage = `Your current subscription plan (${resolvedPlan}) permits up to ${resolvedLimit} ${limitType}. To add or restore more ${limitType}, please upgrade your subscription plan.`;
+  const defaultMessage = isTier4
+    ? `Your current subscription plan (${resolvedPlan}) permits up to ${resolvedLimit} ${limitType}. Any portfolio above 200 properties/units — please email us at sales@whatslandlord.com.`
+    : `Your current subscription plan (${resolvedPlan}) permits up to ${resolvedLimit} ${limitType}. To add or restore more ${limitType}, please upgrade your subscription plan.`;
 
   const handleUpgradeClick = () => {
     if (onUpgrade) {

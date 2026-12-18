@@ -11,6 +11,7 @@ interface UpgradePlanModalProps {
   isOpen: boolean;
   onClose: () => void;
   onUpgraded?: (summary?: any) => void;
+  mode?: 'renew' | 'switch';
   initialPlanName?: string;
   initialCycle?: 'MONTHLY' | 'YEARLY';
   pendingInvoice?: { id: string; amount: number; transactionId?: string; planType?: string } | null;
@@ -20,6 +21,7 @@ export const UpgradePlanModal: React.FC<UpgradePlanModalProps> = ({
   isOpen,
   onClose,
   onUpgraded,
+  mode = 'switch',
   initialPlanName,
   initialCycle = 'YEARLY',
   pendingInvoice = null,
@@ -27,6 +29,7 @@ export const UpgradePlanModal: React.FC<UpgradePlanModalProps> = ({
   const queryClient = useQueryClient();
   const { user, updateUser } = useAuthStore();
 
+  const [viewMode, setViewMode] = useState<'renew' | 'switch'>(mode);
   const [billingCycle, setBillingCycle] = useState<'MONTHLY' | 'YEARLY'>(initialCycle);
   const [selectedPlanName, setSelectedPlanName] = useState<string>(initialPlanName || 'Tier 2');
   const [loadingToken, setLoadingToken] = useState(false);
@@ -49,25 +52,47 @@ export const UpgradePlanModal: React.FC<UpgradePlanModalProps> = ({
     enabled: isOpen,
   });
 
+  const { data: usageData } = useQuery({
+    queryKey: ['upgrade-modal-usage'],
+    queryFn: () => api.billing.getSubscription(),
+    enabled: isOpen && !pendingInvoice,
+  });
+  const currentActiveProperties = Number(usageData?.currentProperties || 0);
+
   const paidPlans = (Array.isArray(plansData) ? plansData : []).filter(
     (p: any) => Number(p.price) > 0 && !String(p.name || '').toLowerCase().includes('trial') && !String(p.name || '').toLowerCase().includes('free')
   );
+
+  const curPlanLower = String(user?.planName || '').trim().toLowerCase();
+  const isTrialUser =
+    !curPlanLower || curPlanLower.includes('trial') || curPlanLower.includes('free') || curPlanLower.includes('starter');
+
+  const pickNonCurrentPlan = (list: any[]) => {
+    const idx = list.findIndex((p: any) => String(p.name || '').trim().toLowerCase() === curPlanLower);
+    if (idx >= 0 && list.length > 1) {
+      return list[idx + 1 < list.length ? idx + 1 : 0];
+    }
+    return list[0];
+  };
 
   useEffect(() => {
     if (isOpen) {
       setErrorMsg('');
       setSuccessMsg('');
       setBillingCycle(initialCycle);
-      if (initialPlanName) {
+      const effectiveMode: 'renew' | 'switch' = mode === 'renew' && !isTrialUser ? 'renew' : 'switch';
+      setViewMode(effectiveMode);
+
+      if (effectiveMode === 'renew') {
+        setSelectedPlanName(initialPlanName || user?.planName || 'Tier 1');
+      } else if (initialPlanName && (isTrialUser || initialPlanName.trim().toLowerCase() !== curPlanLower)) {
         setSelectedPlanName(initialPlanName);
       } else if (paidPlans.length > 0) {
-        const curLower = String(user?.planName || '').toLowerCase();
-        const nextIdx = paidPlans.findIndex((p: any) => p.name.toLowerCase() === curLower);
-        const suggested = nextIdx >= 0 && nextIdx + 1 < paidPlans.length ? paidPlans[nextIdx + 1] : paidPlans[0];
+        const suggested = isTrialUser ? paidPlans[0] : pickNonCurrentPlan(paidPlans);
         if (suggested?.name) setSelectedPlanName(suggested.name);
       }
     }
-  }, [isOpen, initialPlanName, initialCycle]);
+  }, [isOpen, initialPlanName, initialCycle, mode]);
 
   // If paying a specific pending invoice directly, trigger Accept Hosted on open
   useEffect(() => {
@@ -80,7 +105,8 @@ export const UpgradePlanModal: React.FC<UpgradePlanModalProps> = ({
     setErrorMsg('');
     setLoadingToken(true);
     try {
-      const targetPlan = planOverride || selectedPlanName;
+      const targetPlan = planOverride || activeSelectedPlan?.name || selectedPlanName;
+      if (planOverride) setSelectedPlanName(planOverride);
       const res = await api.plans.initiateUpgrade({
         ...(invoiceId ? { invoiceId } : { planName: targetPlan, billingCycle }),
       });
@@ -113,7 +139,7 @@ export const UpgradePlanModal: React.FC<UpgradePlanModalProps> = ({
     setErrorMsg('');
     try {
       const result = await api.plans.confirmUpgrade({
-        ...(pendingInvoice ? { invoiceId: pendingInvoice.id } : { planName: selectedPlanName, billingCycle }),
+        ...(pendingInvoice ? { invoiceId: pendingInvoice.id } : { planName: activeSelectedPlan?.name || selectedPlanName, billingCycle }),
         transactionId: txData.transactionId,
         authCode: txData.authCode,
         paymentAttemptId: paymentAttemptId || undefined,
@@ -184,12 +210,33 @@ export const UpgradePlanModal: React.FC<UpgradePlanModalProps> = ({
 
   if (!isOpen) return null;
 
-  const activeSelectedPlan = paidPlans.find((p: any) => p.name === selectedPlanName) || paidPlans[0];
-  const selectedPrice = activeSelectedPlan
+  const activeSelectedPlan =
+    viewMode === 'renew'
+      ? paidPlans.find((p: any) => String(p.name || '').trim().toLowerCase() === curPlanLower) ||
+        paidPlans.find((p: any) => p.name === selectedPlanName) ||
+        paidPlans[0]
+      : paidPlans.find((p: any) => p.name === selectedPlanName) || (!isTrialUser ? pickNonCurrentPlan(paidPlans) : paidPlans[0]);
+  const isSwitchDisabledCurrent =
+    viewMode === 'switch' &&
+    !isTrialUser &&
+    String(activeSelectedPlan?.name || '').trim().toLowerCase() === curPlanLower;
+  const isSelectedTier4 = String(activeSelectedPlan?.name || '').toLowerCase().includes('tier 4');
+  const selectedMaxProps = activeSelectedPlan
+    ? isSelectedTier4 && (activeSelectedPlan.maxProperties ?? 999999) >= 999999
+      ? 200
+      : Number(activeSelectedPlan.maxProperties ?? 999999)
+    : 999999;
+  const selectedExtraProps =
+    selectedMaxProps < 999999 && currentActiveProperties > selectedMaxProps
+      ? currentActiveProperties - selectedMaxProps
+      : 0;
+  const baseSelectedPrice = activeSelectedPlan
     ? billingCycle === 'YEARLY'
       ? Number(activeSelectedPlan.yearlyPrice ?? activeSelectedPlan.price * 12)
       : Number(activeSelectedPlan.price)
     : 0;
+  const selectedPrice =
+    billingCycle === 'MONTHLY' ? baseSelectedPrice + selectedExtraProps : baseSelectedPrice;
 
   return (
     <>
@@ -205,14 +252,20 @@ export const UpgradePlanModal: React.FC<UpgradePlanModalProps> = ({
             <div className="flex items-start justify-between border-b border-border px-5 py-4 sm:px-6 sm:py-5 shrink-0">
               <div>
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-black uppercase tracking-wider mb-1">
-                  <Sparkles className="w-3 h-3" /> Upgrade Subscription Plan
+                  <Sparkles className="w-3 h-3" /> {pendingInvoice ? 'Pending Invoice' : viewMode === 'renew' ? 'Renew Active Plan' : 'Switch Subscription Plan'}
                 </div>
                 <h3 className="text-lg font-black tracking-tight">
-                  {pendingInvoice ? 'Pay Pending Tier 4 Invoice' : 'Choose Your New Tier'}
+                  {pendingInvoice
+                    ? 'Pay Pending Subscription Invoice'
+                    : viewMode === 'renew'
+                    ? `Renew ${activeSelectedPlan?.name || user?.planName || 'Current Plan'}`
+                    : 'Choose Your New Tier'}
                 </h3>
                 <p className="text-xs text-muted-foreground font-medium mt-0.5">
                   {pendingInvoice
                     ? 'Complete Authorize.Net checkout to settle your pending subscription balance.'
+                    : viewMode === 'renew'
+                    ? 'Renewing early extends your plan by 1 full cycle after your current expiry date — no days lost.'
                     : 'Pay securely via Authorize.Net Accept Hosted — limits update immediately after payment.'}
                 </p>
               </div>
@@ -276,59 +329,184 @@ export const UpgradePlanModal: React.FC<UpgradePlanModalProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                  {paidPlans.map((p: any) => {
-                    const isSelected = selectedPlanName === p.name;
+                {viewMode === 'renew' && activeSelectedPlan ? (
+                  (() => {
+                    const p = activeSelectedPlan;
                     const isYearly = billingCycle === 'YEARLY';
                     const monthlyDisplay = isYearly
                       ? Math.round((Number(p.yearlyPrice ?? p.price * 12) / 12) * 100) / 100
                       : Number(p.price);
                     const totalDue = isYearly ? Number(p.yearlyPrice ?? p.price * 12) : Number(p.price);
-                    const isTier4 = String(p.name || '').toLowerCase().includes('tier 4') || Number(p.overagePricePerUnit || 0) > 0;
-                    const propText = (p.maxProperties ?? 999999) >= 999999 ? 'Unlimited Properties' : `Up to ${p.maxProperties} Properties`;
-                    const unitText = isTier4 ? `${p.maxUnits || 100} Units (+$${Number(p.overagePricePerUnit || 0.5).toFixed(2)}/unit >100)` : `Up to ${p.maxUnits} Units`;
+                    const isTier4 = String(p.name || '').toLowerCase().includes('tier 4');
+                    const propCap = isTier4 && (p.maxProperties ?? 999999) >= 999999 ? 200 : p.maxProperties ?? 10;
+                    const unitCap = isTier4 && ((p.maxUnits ?? 200) === 100 || (p.maxUnits ?? 200) >= 999999) ? 200 : p.maxUnits ?? 10;
+                    const propText = propCap >= 999999 ? 'Unlimited Properties' : `Up to ${propCap} Properties`;
+                    const unitText = `Up to ${unitCap} Units`;
 
                     return (
-                      <div
-                        key={p.id || p.name}
-                        onClick={() => setSelectedPlanName(p.name)}
-                        className={`cursor-pointer rounded-2xl p-4 border-2 flex flex-col justify-between transition ${
-                          isSelected
-                            ? 'border-primary bg-primary/5 ring-2 ring-primary/20 shadow-md'
-                            : 'border-border bg-secondary/20 hover:border-primary/40'
-                        }`}
-                      >
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between">
-                            <h4 className="font-black text-sm">{p.name}</h4>
-                            {user?.planName === p.name && (
-                              <span className="text-[9px] font-black uppercase bg-emerald-500/15 text-emerald-600 px-1.5 py-0.5 rounded">
-                                Current
+                      <div className="space-y-4">
+                        <div className="rounded-2xl p-5 border-2 border-primary bg-primary/5 ring-2 ring-primary/15 space-y-4">
+                          <div className="flex items-start justify-between flex-wrap gap-3 border-b border-border/60 pb-3">
+                            <div>
+                              <span className="text-[10px] font-black uppercase bg-emerald-500/15 text-emerald-600 px-2 py-0.5 rounded">
+                                Active Plan
                               </span>
-                            )}
+                              <h4 className="font-black text-lg mt-1">{p.name}</h4>
+                            </div>
+                            <div className="text-right">
+                              <span className="text-2xl font-black">${monthlyDisplay}</span>
+                              <span className="text-xs text-muted-foreground font-semibold"> / mo</span>
+                              {isYearly && (
+                                <p className="text-[11px] font-bold text-primary">Billed ${totalDue} / year</p>
+                              )}
+                            </div>
                           </div>
-                          <div>
-                            <span className="text-2xl font-black">${monthlyDisplay}</span>
-                            <span className="text-[11px] text-muted-foreground font-semibold"> / mo</span>
-                            {isYearly && (
-                              <p className="text-[10px] font-bold text-primary mt-0.5">Billed ${totalDue} / year</p>
-                            )}
-                          </div>
-                          <div className="pt-2 border-t border-border/60 space-y-1 text-[11px] font-bold">
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs font-bold">
                             <div className="flex items-center gap-1.5">
-                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                              <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
                               <span>{propText}</span>
                             </div>
                             <div className="flex items-center gap-1.5">
-                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                              <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
                               <span>{unitText}</span>
                             </div>
                           </div>
+
+                          {isTier4 && (
+                            <p className="text-[11px] font-bold text-primary">
+                              Above 200 properties/units? Email sales@whatslandlord.com
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-between flex-wrap gap-3 rounded-2xl border border-border bg-secondary/30 px-4 py-3">
+                          <span className="text-xs font-semibold text-muted-foreground">
+                            Want to upgrade or downgrade to a different tier?
+                          </span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => {
+                              const nextPlan = pickNonCurrentPlan(paidPlans);
+                              if (nextPlan?.name) setSelectedPlanName(nextPlan.name);
+                              setViewMode('switch');
+                            }}
+                            className="h-8 px-3.5 text-xs font-extrabold rounded-xl"
+                          >
+                            Switch Plan
+                          </Button>
                         </div>
                       </div>
                     );
-                  })}
-                </div>
+                  })()
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                    {paidPlans.map((p: any) => {
+                      const isCurrentCard = !isTrialUser && String(p.name || '').trim().toLowerCase() === curPlanLower;
+                      const isSelected = !isCurrentCard && selectedPlanName === p.name;
+                      const isYearly = billingCycle === 'YEARLY';
+                      const monthlyDisplay = isYearly
+                        ? Math.round((Number(p.yearlyPrice ?? p.price * 12) / 12) * 100) / 100
+                        : Number(p.price);
+                      const totalDue = isYearly ? Number(p.yearlyPrice ?? p.price * 12) : Number(p.price);
+                      const isTier4 = String(p.name || '').toLowerCase().includes('tier 4');
+                      const propCap = isTier4 && (p.maxProperties ?? 999999) >= 999999 ? 200 : p.maxProperties ?? 10;
+                      const unitCap = isTier4 && ((p.maxUnits ?? 200) === 100 || (p.maxUnits ?? 200) >= 999999) ? 200 : p.maxUnits ?? 10;
+                      const propText = propCap >= 999999 ? 'Unlimited Properties' : `Up to ${propCap} Properties`;
+                      const unitText = `Up to ${unitCap} Units`;
+                      const planExtraProps =
+                        propCap < 999999 && currentActiveProperties > propCap
+                          ? currentActiveProperties - propCap
+                          : 0;
+
+                      return (
+                        <div
+                          key={p.id || p.name}
+                          onClick={() => {
+                            if (!isCurrentCard) setSelectedPlanName(p.name);
+                          }}
+                          aria-disabled={isCurrentCard}
+                          className={`rounded-2xl p-4 border-2 flex flex-col justify-between transition ${
+                            isCurrentCard
+                              ? 'border-border bg-muted/40 opacity-55 cursor-not-allowed'
+                              : isSelected
+                              ? 'cursor-pointer border-primary bg-primary/5 ring-2 ring-primary/20 shadow-md'
+                              : 'cursor-pointer border-border bg-secondary/20 hover:border-primary/40'
+                          }`}
+                        >
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between">
+                              <h4 className="font-black text-sm">{p.name}</h4>
+                              {isCurrentCard && (
+                                <span className="text-[9px] font-black uppercase bg-muted text-muted-foreground border border-border px-1.5 py-0.5 rounded">
+                                  Current Plan
+                                </span>
+                              )}
+                            </div>
+                            <div>
+                              <span className="text-2xl font-black">${monthlyDisplay}</span>
+                              <span className="text-[11px] text-muted-foreground font-semibold"> / mo</span>
+                              {isYearly && (
+                                <p className="text-[10px] font-bold text-primary mt-0.5">Billed ${totalDue} / year</p>
+                              )}
+                            </div>
+                            <div className="pt-2 border-t border-border/60 space-y-1 text-[11px] font-bold">
+                              <div className="flex items-center gap-1.5">
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                <span>{propText}</span>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                <span>{unitText}</span>
+                              </div>
+                              {isTier4 && (
+                                <p className="text-[10px] font-bold text-primary pt-1">
+                                  Above 200? Email sales@whatslandlord.com
+                                </p>
+                              )}
+                              {!isCurrentCard && planExtraProps > 0 && (
+                                <p className="text-[10px] font-bold text-amber-600 pt-1">
+                                  +${planExtraProps}/mo ({planExtraProps} extra props)
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="pt-3 mt-3 border-t border-border/50">
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={isCurrentCard}
+                              variant={isCurrentCard ? 'outline' : isSelected ? 'default' : 'outline'}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (!isCurrentCard) setSelectedPlanName(p.name);
+                              }}
+                              className={`w-full h-8 text-[11px] font-extrabold rounded-xl ${
+                                isCurrentCard ? 'opacity-60 cursor-not-allowed bg-muted text-muted-foreground' : ''
+                              }`}
+                            >
+                              {isCurrentCard ? 'Current Plan' : isSelected ? 'Selected' : `Select ${p.name}`}
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {selectedExtraProps > 0 && (
+                  <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl text-xs font-semibold text-amber-700 dark:text-amber-300 flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>
+                      Downgrade Note: You currently have <strong>{currentActiveProperties}</strong> active properties (tier limit: {selectedMaxProps}). Keeping {selectedExtraProps} extra {selectedExtraProps === 1 ? 'property' : 'properties'} adds <strong>${selectedExtraProps}/mo ($1/property)</strong>
+                      {billingCycle === 'YEARLY'
+                        ? ' — billed separately each month while the annual base is paid today.'
+                        : ' — included in today’s monthly total.'}
+                    </span>
+                  </div>
+                )}
               </>
             )}
             </div>
@@ -345,12 +523,12 @@ export const UpgradePlanModal: React.FC<UpgradePlanModalProps> = ({
                   </Button>
                   <Button
                     type="button"
-                    disabled={!activeSelectedPlan || loadingToken}
+                    disabled={!activeSelectedPlan || loadingToken || isSwitchDisabledCurrent}
                     onClick={() => startCheckout(activeSelectedPlan?.name)}
                     className="h-10 px-5 text-xs font-extrabold rounded-xl bg-primary text-white hover:bg-primary/90 flex items-center gap-1.5"
                   >
                     <Zap className="w-3.5 h-3.5" />
-                    <span>Proceed to Pay ${selectedPrice}</span>
+                    <span>{viewMode === 'renew' ? `Renew & Pay $${selectedPrice}` : `Proceed to Pay $${selectedPrice}`}</span>
                   </Button>
                 </div>
               </div>

@@ -3127,7 +3127,7 @@ const SubscriptionPlansPage: React.FC = () => {
                 <input type="number" value={editingPlan.maxUnits} onChange={(e) => setEditingPlan({ ...editingPlan, maxUnits: e.target.value })} className="w-full p-2 rounded-lg border bg-secondary font-bold" />
               </div>
               <div className="col-span-2 space-y-1">
-                <label className="text-[10px] font-bold uppercase text-muted-foreground">Overage $/unit above base (Tier 4 = 0.50)</label>
+                <label className="text-[10px] font-bold uppercase text-muted-foreground">Overage $/unit (optional, 0 for Tier 1–4)</label>
                 <input type="number" step="0.01" value={editingPlan.overagePricePerUnit ?? 0} onChange={(e) => setEditingPlan({ ...editingPlan, overagePricePerUnit: e.target.value })} className="w-full p-2 rounded-lg border bg-secondary font-bold" />
               </div>
             </div>

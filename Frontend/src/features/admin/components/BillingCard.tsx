@@ -16,6 +16,7 @@ interface BillingCardProps {
     currentUnits?: number;
     maxUnits?: number;
     isTier4?: boolean;
+    extraProperties?: number;
     extraUnits?: number;
     monthlyOverageAmount?: number;
   };
@@ -43,10 +44,9 @@ export const BillingCard: React.FC<BillingCardProps> = ({
     subscription.maxUnits !== undefined
       ? subscription.maxUnits >= 999999
         ? 'Unlimited'
-        : subscription.isTier4
-        ? `${subscription.maxUnits} included (+$${0.5}/extra)`
         : subscription.maxUnits
       : null;
+  const hasExtraPropCharge = Number(subscription.extraProperties || 0) > 0;
 
   return (
     <Card className="p-6 border border-border bg-card space-y-6 shadow-sm">
@@ -85,11 +85,11 @@ export const BillingCard: React.FC<BillingCardProps> = ({
         </div>
         <div className="p-3 bg-secondary/15 rounded-xl border border-border space-y-1">
           <span className="block text-[10px] uppercase tracking-wider text-muted-foreground">
-            {subscription.isTier4 ? 'Tier 4 Monthly Unit Overage' : 'Payment Method'}
+            {hasExtraPropCharge ? 'Extra Property Charge ($1/mo)' : 'Payment Method'}
           </span>
-          {subscription.isTier4 ? (
+          {hasExtraPropCharge ? (
             <p className="text-foreground font-bold">
-              {subscription.extraUnits || 0} extra units × $0.50 ={' '}
+              {subscription.extraProperties} extra properties × $1 ={' '}
               <span className="text-primary">${(subscription.monthlyOverageAmount || 0).toFixed(2)}/mo</span>
             </p>
           ) : (

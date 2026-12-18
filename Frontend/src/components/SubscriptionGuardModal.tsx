@@ -14,6 +14,7 @@ export const SubscriptionGuardModal: React.FC<SubscriptionGuardModalProps> = ({ 
   const { user, updateUser, logout } = useAuthStore();
 
   const [plans, setPlans] = useState<any[]>([]);
+  const [currentActiveProperties, setCurrentActiveProperties] = useState<number>(0);
   const [billingCycle, setBillingCycle] = useState<'MONTHLY' | 'YEARLY'>('YEARLY');
   const [selectedPlanName, setSelectedPlanName] = useState<string>('Tier 1');
 
@@ -42,6 +43,14 @@ export const SubscriptionGuardModal: React.FC<SubscriptionGuardModalProps> = ({ 
         setPlans(paid);
         if (paid.length > 0 && !paid.some((p: any) => p.name === selectedPlanName)) {
           setSelectedPlanName(paid[0].name);
+        }
+      })
+      .catch(() => {});
+    api.billing
+      .getSubscription()
+      .then((sub) => {
+        if (sub && sub.currentProperties !== undefined) {
+          setCurrentActiveProperties(Number(sub.currentProperties || 0));
         }
       })
       .catch(() => {});
@@ -92,13 +101,24 @@ export const SubscriptionGuardModal: React.FC<SubscriptionGuardModalProps> = ({ 
   }
 
   const activePlanObj = plans.find((p) => p.name === selectedPlanName) || plans[0];
-  const amount = activePlanObj
+  const isActivePlanTier4 = String(activePlanObj?.name || '').toLowerCase().includes('tier 4');
+  const activeMaxProps = activePlanObj
+    ? isActivePlanTier4 && (activePlanObj.maxProperties ?? 999999) >= 999999
+      ? 200
+      : Number(activePlanObj.maxProperties ?? 999999)
+    : 999999;
+  const activeExtraProps =
+    activeMaxProps < 999999 && currentActiveProperties > activeMaxProps
+      ? currentActiveProperties - activeMaxProps
+      : 0;
+  const baseAmount = activePlanObj
     ? billingCycle === 'YEARLY'
       ? Number(activePlanObj.yearlyPrice ?? activePlanObj.price * 12)
       : Number(activePlanObj.price)
     : billingCycle === 'YEARLY'
     ? 120
     : 15;
+  const amount = billingCycle === 'MONTHLY' ? baseAmount + activeExtraProps : baseAmount;
 
   const handleStartCheckout = async () => {
     setErrorMessage(null);
@@ -239,7 +259,10 @@ export const SubscriptionGuardModal: React.FC<SubscriptionGuardModalProps> = ({ 
                     ? Math.round((Number(p.yearlyPrice ?? p.price * 12) / 12) * 100) / 100
                     : Number(p.price);
                   const totalDue = isYearly ? Number(p.yearlyPrice ?? p.price * 12) : Number(p.price);
-                  const isTier4 = String(p.name || '').toLowerCase().includes('tier 4') || Number(p.overagePricePerUnit || 0) > 0;
+                  const isTier4 = String(p.name || '').toLowerCase().includes('tier 4');
+                  const propCap = isTier4 && (p.maxProperties ?? 999999) >= 999999 ? 200 : p.maxProperties ?? 10;
+                  const unitCap = isTier4 && ((p.maxUnits ?? 200) === 100 || (p.maxUnits ?? 200) >= 999999) ? 200 : p.maxUnits ?? 10;
+                  const cardExtra = propCap < 999999 && currentActiveProperties > propCap ? currentActiveProperties - propCap : 0;
                   return (
                     <div
                       key={p.id || p.name}
@@ -258,12 +281,22 @@ export const SubscriptionGuardModal: React.FC<SubscriptionGuardModalProps> = ({ 
                         <div className="pt-2 border-t border-border/60 space-y-1 text-[11px] font-semibold text-muted-foreground">
                           <div className="flex items-center gap-1.5">
                             <Building2 className="w-3.5 h-3.5 text-primary shrink-0" />
-                            <span>{(p.maxProperties ?? 999999) >= 999999 ? 'Unlimited Properties' : `Up to ${p.maxProperties} Properties`}</span>
+                            <span>{propCap >= 999999 ? 'Unlimited Properties' : `Up to ${propCap} Properties`}</span>
                           </div>
                           <div className="flex items-center gap-1.5">
                             <Zap className="w-3.5 h-3.5 text-primary shrink-0" />
-                            <span>{isTier4 ? `${p.maxUnits || 100} Units (+$${Number(p.overagePricePerUnit || 0.5).toFixed(2)}/unit >100)` : `Up to ${p.maxUnits} Units`}</span>
+                            <span>{`Up to ${unitCap} Units`}</span>
                           </div>
+                          {isTier4 && (
+                            <p className="text-[10px] font-bold text-primary pt-1">
+                              Above 200? Email sales@whatslandlord.com
+                            </p>
+                          )}
+                          {cardExtra > 0 && (
+                            <p className="text-[10px] font-bold text-amber-600 pt-1">
+                              +${cardExtra}/mo ({cardExtra} extra props)
+                            </p>
+                          )}
                         </div>
                       </div>
                     </div>

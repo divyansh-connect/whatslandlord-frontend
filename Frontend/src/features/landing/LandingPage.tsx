@@ -94,11 +94,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
     },
     {
       name: 'Tier 4',
-      price: 75,
-      yearlyPrice: 600,
-      overagePricePerUnit: 0.5,
-      maxProperties: 999999,
-      maxUnits: 100,
+      price: 100,
+      yearlyPrice: 900,
+      overagePricePerUnit: 0,
+      maxProperties: 200,
+      maxUnits: 200,
       billingCycle: 'Monthly / Annual',
       badge: 'Enterprise Scale',
       popular: false,
@@ -111,7 +111,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
     const isTier1 = String(p.name || '').toLowerCase().includes('tier 1');
     const isTier2 = String(p.name || '').toLowerCase().includes('tier 2');
     const isTier3 = String(p.name || '').toLowerCase().includes('tier 3');
-    const isTier4 = String(p.name || '').toLowerCase().includes('tier 4') || Number(p.overagePricePerUnit || 0) > 0;
+    const isTier4 = String(p.name || '').toLowerCase().includes('tier 4');
     const monthlyPrice = Number(p.price || 0);
     const yearlyTotal = Number(p.yearlyPrice ?? (monthlyPrice > 0 ? monthlyPrice * 12 : 0));
     const parsedFeatures =
@@ -125,9 +125,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
       isTier4,
       price: monthlyPrice,
       yearlyPrice: yearlyTotal,
-      overagePricePerUnit: Number(p.overagePricePerUnit ?? (isTier4 ? 0.5 : 0)),
-      maxProperties: p.maxProperties ?? 10,
-      maxUnits: p.maxUnits ?? 10,
+      overagePricePerUnit: 0,
+      maxProperties: isTier4 && (p.maxProperties ?? 999999) >= 999999 ? 200 : p.maxProperties ?? 10,
+      maxUnits: isTier4 && ((p.maxUnits ?? 200) === 100 || (p.maxUnits ?? 200) >= 999999) ? 200 : p.maxUnits ?? 10,
       badge: isTrial ? 'Free Trial' : isTier1 ? 'Most Popular' : isTier2 ? 'Growing Portfolios' : isTier3 ? 'Large Portfolios' : isTier4 ? 'Enterprise Scale' : idx === 1 ? 'Most Popular' : 'Plan',
       popular: isTier1,
       features: parsedFeatures.slice(0, 7),
@@ -469,9 +469,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
                 : 0;
             const propLimitLabel =
               plan.maxProperties >= 999999 ? 'Unlimited Properties' : `Up to ${plan.maxProperties} Properties`;
-            const unitLimitLabel = plan.isTier4
-              ? `${plan.maxUnits} Units Included (+$${plan.overagePricePerUnit.toFixed(2)}/mo per extra unit)`
-              : `Up to ${plan.maxUnits} Units`;
+            const unitLimitLabel = `Up to ${plan.maxUnits} Units`;
 
             return (
               <div
@@ -534,6 +532,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
                       <Zap className="w-3.5 h-3.5 text-[#0066ff] shrink-0 mt-0.5" />
                       <span>{unitLimitLabel}</span>
                     </div>
+                    {plan.isTier4 && (
+                      <p className="text-[10px] font-bold text-[#0066ff] pt-1 border-t border-[#cde3fd]">
+                        Above 200? Email sales@whatslandlord.com
+                      </p>
+                    )}
                   </div>
 
                   <div className="space-y-2">
