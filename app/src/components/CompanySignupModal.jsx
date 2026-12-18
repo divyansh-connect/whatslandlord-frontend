@@ -74,11 +74,11 @@ const DEFAULT_PLANS = [
   },
   {
     name: 'Tier 4',
-    price: 75,
-    yearlyPrice: 600,
-    overagePricePerUnit: 0.5,
-    maxProperties: 999999,
-    maxUnits: 100,
+    price: 100,
+    yearlyPrice: 900,
+    overagePricePerUnit: 0,
+    maxProperties: 200,
+    maxUnits: 200,
     badge: 'ENTERPRISE SCALE',
     popular: false,
     features: STANDARD_CARD_FEATURES,
@@ -286,7 +286,7 @@ export const CompanySignupModal = ({ visible, onClose, onRegistered }) => {
           const isTier1 = lower.includes('tier 1');
           const isTier2 = lower.includes('tier 2');
           const isTier3 = lower.includes('tier 3');
-          const isTier4 = lower.includes('tier 4') || Number(p.overagePricePerUnit || 0) > 0;
+          const isTier4 = lower.includes('tier 4');
           const monthlyPrice = Number(p.price) || 0;
           const yearlyTotal = Number(p.yearlyPrice ?? (monthlyPrice > 0 ? monthlyPrice * 12 : 0));
           const feats =
@@ -299,9 +299,9 @@ export const CompanySignupModal = ({ visible, onClose, onRegistered }) => {
             isTier4,
             price: monthlyPrice,
             yearlyPrice: yearlyTotal,
-            overagePricePerUnit: Number(p.overagePricePerUnit ?? (isTier4 ? 0.5 : 0)),
-            maxProperties: p.maxProperties ?? 10,
-            maxUnits: p.maxUnits ?? 10,
+            overagePricePerUnit: 0,
+            maxProperties: isTier4 && (p.maxProperties ?? 999999) >= 999999 ? 200 : p.maxProperties ?? 10,
+            maxUnits: isTier4 && ((p.maxUnits ?? 200) === 100 || (p.maxUnits ?? 200) >= 999999) ? 200 : p.maxUnits ?? 10,
             badge: isTrial ? 'FREE TRIAL' : isTier1 ? 'MOST POPULAR' : isTier2 ? 'GROWING PORTFOLIOS' : isTier3 ? 'LARGE PORTFOLIOS' : isTier4 ? 'ENTERPRISE SCALE' : 'PLAN',
             popular: isTier1,
             features: feats,
@@ -629,11 +629,9 @@ export const CompanySignupModal = ({ visible, onClose, onRegistered }) => {
                     const isYearlyView = !isTrial && billingCycle === 'YEARLY';
                     const yearlyTotal = Number(plan.yearlyPrice ?? (plan.price > 0 ? plan.price * 12 : 0));
                     const shownPrice = isTrial ? 0 : isYearlyView ? Math.round((yearlyTotal / 12) * 100) / 100 : Number(plan.price);
-                    const isTier4 = plan.isTier4 || (plan.name || '').toLowerCase().includes('tier 4') || Number(plan.overagePricePerUnit || 0) > 0;
+                    const isTier4 = plan.isTier4 || (plan.name || '').toLowerCase().includes('tier 4');
                     const propText = (plan.maxProperties ?? 10) >= 999999 ? 'Unlimited Properties' : `Up to ${plan.maxProperties ?? 10} Properties`;
-                    const unitText = isTier4
-                      ? `${plan.maxUnits ?? 100} Units Included (+$${Number(plan.overagePricePerUnit || 0.5).toFixed(2)}/mo extra unit)`
-                      : `Up to ${plan.maxUnits ?? 10} Units`;
+                    const unitText = `Up to ${plan.maxUnits ?? 10} Units`;
                     const ctaText = isTrial ? 'START FREE TRIAL' : `SELECT ${plan.name.toUpperCase()}`;
 
                     return (
@@ -658,6 +656,11 @@ export const CompanySignupModal = ({ visible, onClose, onRegistered }) => {
                         <View style={styles.limitBox}>
                           <Text style={styles.limitBoxText}>🏢 {propText}</Text>
                           <Text style={styles.limitBoxText}>🚪 {unitText}</Text>
+                          {isTier4 && (
+                            <Text style={[styles.limitBoxText, { color: '#2563eb', marginTop: 2 }]}>
+                              📧 Above 200? Email sales@whatslandlord.com
+                            </Text>
+                          )}
                         </View>
 
                         <View style={styles.divider} />

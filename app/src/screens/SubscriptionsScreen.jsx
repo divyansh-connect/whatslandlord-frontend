@@ -306,9 +306,8 @@ export const SubscriptionsScreen = () => {
             plans.map((p) => {
               const isTrial = Number(p.price) === 0;
               const yearly = Number(p.yearlyPrice ?? (p.price > 0 ? p.price * 12 : 0));
-              const overage = Number(p.overagePricePerUnit || 0);
               const propText = (p.maxProperties ?? 999999) >= 999999 ? 'Unlimited Properties' : `${p.maxProperties} Properties`;
-              const unitText = overage > 0 ? `${p.maxUnits || 100} Units (+$${overage.toFixed(2)}/extra unit)` : (p.maxUnits ?? 999999) >= 999999 ? 'Unlimited Units' : `${p.maxUnits} Units`;
+              const unitText = (p.maxUnits ?? 999999) >= 999999 ? 'Unlimited Units' : `${p.maxUnits} Units`;
               return (
               <View key={p.id || p.name} style={styles.card}>
                 <View style={styles.cardHeader}>

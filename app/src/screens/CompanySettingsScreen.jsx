@@ -314,6 +314,7 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
   const [billingCycleToggle, setBillingCycleToggle] = useState('YEARLY');
   const [modalCycle, setModalCycle] = useState('YEARLY');
   const [upgradeModalVisible, setUpgradeModalVisible] = useState(false);
+  const [upgradeModalMode, setUpgradeModalMode] = useState('switch');
   const [upgradeTargetPlan, setUpgradeTargetPlan] = useState('Tier 2');
   const [pendingInvoiceToPay, setPendingInvoiceToPay] = useState(null);
   const [billingSubscription, setBillingSubscription] = useState({
@@ -328,6 +329,7 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
     currentUnits: 0,
     maxUnits: 10,
     isTier4: false,
+    extraProperties: 0,
     extraUnits: 0,
     monthlyOverageAmount: 0,
     pendingInvoices: [],
@@ -527,6 +529,7 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
             currentUnits: bData.currentUnits ?? 0,
             maxUnits: bData.maxUnits ?? 10,
             isTier4: Boolean(bData.isTier4),
+            extraProperties: bData.extraProperties ?? 0,
             extraUnits: bData.extraUnits ?? 0,
             monthlyOverageAmount: bData.monthlyOverageAmount ?? 0,
             pendingInvoices: Array.isArray(bData.pendingInvoices) ? bData.pendingInvoices : [],
@@ -3297,52 +3300,6 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
                     </TouchableOpacity>
                   )}
                 </View>
-
-                {(!Array.isArray(billingSubscription.pendingInvoices) || billingSubscription.pendingInvoices.length === 0) && (
-                  <TouchableOpacity
-                    style={{
-                      marginTop: 14,
-                      backgroundColor: '#2563eb',
-                      paddingVertical: 11,
-                      paddingHorizontal: 14,
-                      borderRadius: 12,
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 6,
-                    }}
-                    activeOpacity={0.85}
-                    onPress={() => {
-                      const isTrialSub =
-                        Number(billingSubscription.price) === 0 ||
-                        String(billingSubscription.billingCycle || '').toLowerCase().includes('trial') ||
-                        String(billingSubscription.planName || '').toLowerCase().includes('free') ||
-                        String(billingSubscription.planName || '').toLowerCase().includes('trial') ||
-                        String(billingSubscription.planName || '').toLowerCase().includes('starter');
-                      const isAnnualSub = String(billingSubscription.billingCycle || '').toLowerCase().includes('annual');
-                      setPendingInvoiceToPay(null);
-                      if (isTrialSub) {
-                        setModalCycle('YEARLY');
-                        setUpgradeTargetPlan(availablePlans[0]?.name || 'Tier 1');
-                      } else {
-                        setModalCycle(isAnnualSub ? 'YEARLY' : 'MONTHLY');
-                        setUpgradeTargetPlan(billingSubscription.planName);
-                      }
-                      setUpgradeModalVisible(true);
-                    }}
-                  >
-                    <Ionicons
-                      name={Number(billingSubscription.price) === 0 ? 'flash' : 'refresh'}
-                      size={15}
-                      color="#fff"
-                    />
-                    <Text style={{ color: '#fff', fontSize: 12.5, fontWeight: '800' }} allowFontScaling={false}>
-                      {Number(billingSubscription.price) === 0 || String(billingSubscription.billingCycle || '').toLowerCase().includes('trial')
-                        ? 'Upgrade Plan'
-                        : `Renew ${billingSubscription.planName}`}
-                    </Text>
-                  </TouchableOpacity>
-                )}
               </View>
             </View>
 
@@ -3390,10 +3347,10 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
                   <View style={{ backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#f59e0b', borderRadius: 12, padding: 12, marginBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
                     <View style={{ flex: 1 }}>
                       <Text style={{ fontSize: 12, fontWeight: '800', color: '#92400e' }} allowFontScaling={false}>
-                        Pending Tier 4 Overage / Cycle Invoice: ${Number(billingSubscription.pendingInvoices[0].amount || 0).toFixed(2)}
+                        Pending Subscription / Extra-Property Invoice: ${Number(billingSubscription.pendingInvoices[0].amount || 0).toFixed(2)}
                       </Text>
                       <Text style={{ fontSize: 11, color: '#b45309', marginTop: 2 }} allowFontScaling={false}>
-                        Synced with current active units
+                        Synced with live active properties
                       </Text>
                     </View>
                     <TouchableOpacity
@@ -3430,17 +3387,17 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
                       {billingSubscription.usageLimit}
                     </Text>
                     <Text style={{ fontSize: 11, fontWeight: '700', color: '#2563eb', marginTop: 3 }} allowFontScaling={false}>
-                      Used: {billingSubscription.currentProperties ?? 0}/{(billingSubscription.maxProperties ?? 10) >= 999999 ? 'Unl.' : billingSubscription.maxProperties} Props • {billingSubscription.currentUnits ?? 0}/{billingSubscription.isTier4 ? `${billingSubscription.maxUnits || 100}+` : billingSubscription.maxUnits} Units
+                      Used: {billingSubscription.currentProperties ?? 0}/{(billingSubscription.maxProperties ?? 10) >= 999999 ? 'Unl.' : billingSubscription.maxProperties} Props • {billingSubscription.currentUnits ?? 0}/{billingSubscription.maxUnits ?? 10} Units
                     </Text>
                   </View>
 
                   <View style={styles.billingInfoBox}>
                     <Text style={styles.billingInfoBoxLabel} allowFontScaling={false}>
-                      {billingSubscription.isTier4 ? 'TIER 4 OVERAGE STATUS' : 'PAYMENT GATEWAY'}
+                      {Number(billingSubscription.extraProperties || 0) > 0 ? 'EXTRA PROPERTY CHARGE ($1/MO)' : 'PAYMENT GATEWAY'}
                     </Text>
                     <Text style={styles.billingInfoBoxValue} allowFontScaling={false}>
-                      {billingSubscription.isTier4
-                        ? `${billingSubscription.extraUnits || 0} extra units ($${Number(billingSubscription.monthlyOverageAmount || 0).toFixed(2)}/mo)`
+                      {Number(billingSubscription.extraProperties || 0) > 0
+                        ? `${billingSubscription.extraProperties} extra props × $1 = $${Number(billingSubscription.monthlyOverageAmount || 0).toFixed(2)}/mo`
                         : billingSubscription.paymentMethod}
                     </Text>
                   </View>
@@ -3470,9 +3427,11 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
                       const isAnnualSub = String(billingSubscription.billingCycle || '').toLowerCase().includes('annual');
                       setPendingInvoiceToPay(null);
                       if (isTrialSub) {
+                        setUpgradeModalMode('switch');
                         setModalCycle('YEARLY');
                         setUpgradeTargetPlan(availablePlans[0]?.name || 'Tier 1');
                       } else {
+                        setUpgradeModalMode('renew');
                         setModalCycle(isAnnualSub ? 'YEARLY' : 'MONTHLY');
                         setUpgradeTargetPlan(billingSubscription.planName);
                       }
@@ -3529,11 +3488,15 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
                   const isYearly = billingCycleToggle === 'YEARLY';
                   const perMo = isYearly ? Math.round((Number(p.yearlyPrice ?? p.price * 12) / 12) * 100) / 100 : Number(p.price);
                   const annualTotal = Number(p.yearlyPrice ?? p.price * 12);
-                  const isTier4 = String(p.name || '').toLowerCase().includes('tier 4') || Number(p.overagePricePerUnit || 0) > 0;
-                  const propText = (p.maxProperties ?? 999999) >= 999999 ? 'Unlimited Properties' : `Up to ${p.maxProperties} Properties`;
-                  const unitText = isTier4
-                    ? `${p.maxUnits || 100} Units (+$${Number(p.overagePricePerUnit || 0.5).toFixed(2)}/unit >100)`
-                    : `Up to ${p.maxUnits} Units`;
+                  const isTier4 = String(p.name || '').toLowerCase().includes('tier 4');
+                  const propCap = isTier4 && (p.maxProperties ?? 999999) >= 999999 ? 200 : p.maxProperties ?? 10;
+                  const unitCap = isTier4 && ((p.maxUnits ?? 200) === 100 || (p.maxUnits ?? 200) >= 999999) ? 200 : p.maxUnits ?? 10;
+                  const propText = propCap >= 999999 ? 'Unlimited Properties' : `Up to ${propCap} Properties`;
+                  const unitText = `Up to ${unitCap} Units`;
+                  const extraPropCard =
+                    !isActive && propCap < 999999 && Number(billingSubscription.currentProperties || 0) > propCap
+                      ? Number(billingSubscription.currentProperties || 0) - propCap
+                      : 0;
 
                   return (
                     <View
@@ -3564,6 +3527,16 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
                         <View style={{ backgroundColor: isDarkMode ? '#1e293b' : '#f0f7ff', borderRadius: 8, padding: 8, marginBottom: 10 }}>
                           <Text style={{ fontSize: 11, fontWeight: '800', color: colors.textPrimary }} allowFontScaling={false}>🏢 {propText}</Text>
                           <Text style={{ fontSize: 11, fontWeight: '800', color: colors.textPrimary, marginTop: 2 }} allowFontScaling={false}>🚪 {unitText}</Text>
+                          {isTier4 && (
+                            <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#2563eb', marginTop: 4 }} allowFontScaling={false}>
+                              📧 Above 200? Email sales@whatslandlord.com
+                            </Text>
+                          )}
+                          {extraPropCard > 0 && (
+                            <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#d97706', marginTop: 4 }} allowFontScaling={false}>
+                              Downgrade: +${extraPropCard}/mo ({extraPropCard} extra props)
+                            </Text>
+                          )}
                         </View>
 
                         {/* Features List */}
@@ -3581,6 +3554,7 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
                         disabled={isActive}
                         style={{
                           backgroundColor: isActive ? (isDarkMode ? '#1e293b' : '#e2e8f0') : '#2563eb',
+                          opacity: isActive ? 0.6 : 1,
                           paddingVertical: 10,
                           borderRadius: 10,
                           alignItems: 'center',
@@ -3588,6 +3562,7 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
                         }}
                         onPress={() => {
                           setPendingInvoiceToPay(null);
+                          setUpgradeModalMode('switch');
                           setModalCycle(billingCycleToggle);
                           setUpgradeTargetPlan(p.name);
                           setUpgradeModalVisible(true);
@@ -4647,6 +4622,7 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
           setUpgradeModalVisible(false);
           setPendingInvoiceToPay(null);
         }}
+        mode={upgradeModalMode}
         initialPlanName={upgradeTargetPlan}
         initialCycle={modalCycle}
         pendingInvoice={pendingInvoiceToPay}

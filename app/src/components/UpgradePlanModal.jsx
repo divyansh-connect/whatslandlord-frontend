@@ -79,6 +79,7 @@ export default function UpgradePlanModal({
   visible,
   onClose,
   onUpgraded,
+  mode = 'switch',
   initialPlanName = 'Tier 2',
   initialCycle = 'YEARLY',
   pendingInvoice = null,
@@ -91,7 +92,9 @@ export default function UpgradePlanModal({
   const styles = useMemo(() => getStyles(colors, isDarkMode), [colors, isDarkMode]);
 
   const [step, setStep] = useState('plans'); // 'plans' | 'payment' | 'submitting' | 'success'
+  const [viewMode, setViewMode] = useState(mode); // 'renew' | 'switch'
   const [plans, setPlans] = useState([]);
+  const [currentActiveProperties, setCurrentActiveProperties] = useState(0);
   const [loadingPlans, setLoadingPlans] = useState(false);
   const [billingCycle, setBillingCycle] = useState(initialCycle);
   const [selectedPlanName, setSelectedPlanName] = useState(initialPlanName);
@@ -106,35 +109,64 @@ export default function UpgradePlanModal({
 
   const txHandledRef = useRef(false);
 
+  const curPlanLower = String(user?.planName || '').trim().toLowerCase();
+  const isTrialUser =
+    !curPlanLower || curPlanLower.includes('trial') || curPlanLower.includes('free') || curPlanLower.includes('starter');
+
+  const pickNonCurrentPlan = (list) => {
+    const idx = list.findIndex((p) => String(p.name || '').trim().toLowerCase() === curPlanLower);
+    if (idx >= 0 && list.length > 1) {
+      return list[idx + 1 < list.length ? idx + 1 : 0];
+    }
+    return list[0];
+  };
+
   useEffect(() => {
     if (visible) {
       setErrorMsg('');
       txHandledRef.current = false;
       setBillingCycle(initialCycle);
+      const effectiveMode = mode === 'renew' && !isTrialUser ? 'renew' : 'switch';
+      setViewMode(effectiveMode);
       setSelectedPlanName(initialPlanName);
       if (pendingInvoice) {
         startCheckout(undefined, pendingInvoice.id);
       } else {
         setStep('plans');
-        loadPlans();
+        loadPlans(effectiveMode);
       }
     }
-  }, [visible, initialPlanName, initialCycle, pendingInvoice]);
+  }, [visible, initialPlanName, initialCycle, pendingInvoice, mode]);
 
-  const loadPlans = async () => {
+  const loadPlans = async (activeViewMode = viewMode) => {
     setLoadingPlans(true);
     try {
-      const res = await apiClient.get('/auth/plans');
+      const [res, subRes] = await Promise.all([
+        apiClient.get('/auth/plans'),
+        apiClient.get('/superadmin/billing', logout, refreshAccessToken).catch(() => null),
+      ]);
       const raw = res?.data || res;
+      const bData = subRes?.data || subRes;
+      if (bData && bData.currentProperties !== undefined) {
+        setCurrentActiveProperties(Number(bData.currentProperties || 0));
+      }
       const paid = (Array.isArray(raw) ? raw : []).filter(
         (p) => Number(p.price) > 0 && !String(p.name || '').toLowerCase().includes('trial') && !String(p.name || '').toLowerCase().includes('free')
       );
       setPlans(paid);
-      if (paid.length > 0 && !paid.some((p) => p.name === selectedPlanName)) {
-        const curLower = String(user?.planName || '').toLowerCase();
-        const curIdx = paid.findIndex((p) => p.name.toLowerCase() === curLower);
-        const suggested = curIdx >= 0 && curIdx + 1 < paid.length ? paid[curIdx + 1] : paid[0];
-        setSelectedPlanName(suggested.name);
+      if (paid.length > 0) {
+        if (activeViewMode === 'renew') {
+          const curMatch = paid.find((p) => String(p.name || '').trim().toLowerCase() === curPlanLower);
+          if (curMatch) setSelectedPlanName(curMatch.name);
+        } else if (!isTrialUser) {
+          const curSelected = String(initialPlanName || selectedPlanName || '').trim().toLowerCase();
+          if (!paid.some((p) => p.name === selectedPlanName) || curSelected === curPlanLower) {
+            const suggested = pickNonCurrentPlan(paid);
+            if (suggested) setSelectedPlanName(suggested.name);
+          }
+        } else if (!paid.some((p) => p.name === selectedPlanName)) {
+          setSelectedPlanName(paid[0].name);
+        }
       }
     } catch {
       setPlans([]);
@@ -147,7 +179,8 @@ export default function UpgradePlanModal({
     setErrorMsg('');
     setStep('submitting');
     try {
-      const targetPlan = planOverride || selectedPlanName;
+      const targetPlan = planOverride || activePlanObj?.name || selectedPlanName;
+      if (planOverride) setSelectedPlanName(planOverride);
       const res = await apiClient.post(
         '/superadmin/upgrade/accept-hosted-token',
         invoiceId
@@ -181,7 +214,7 @@ export default function UpgradePlanModal({
       const res = await apiClient.post(
         '/superadmin/upgrade/confirm',
         {
-          ...(pendingInvoice ? { invoiceId: pendingInvoice.id } : { planName: selectedPlanName, billingCycle }),
+          ...(pendingInvoice ? { invoiceId: pendingInvoice.id } : { planName: activePlanObj?.name || selectedPlanName, billingCycle }),
           transactionId,
           authCode,
           paymentAttemptId: paymentAttemptId || undefined,
@@ -287,12 +320,32 @@ export default function UpgradePlanModal({
     }
   };
 
-  const activePlanObj = plans.find((p) => p.name === selectedPlanName) || plans[0];
-  const selectedDue = activePlanObj
+  const activePlanObj =
+    viewMode === 'renew'
+      ? plans.find((p) => String(p.name || '').trim().toLowerCase() === curPlanLower) ||
+        plans.find((p) => p.name === selectedPlanName) ||
+        plans[0]
+      : plans.find((p) => p.name === selectedPlanName) || (!isTrialUser ? pickNonCurrentPlan(plans) : plans[0]);
+  const isSwitchDisabledCurrent =
+    viewMode === 'switch' &&
+    !isTrialUser &&
+    String(activePlanObj?.name || '').trim().toLowerCase() === curPlanLower;
+  const isSelectedTier4 = String(activePlanObj?.name || '').toLowerCase().includes('tier 4');
+  const selectedMaxProps = activePlanObj
+    ? isSelectedTier4 && (activePlanObj.maxProperties ?? 999999) >= 999999
+      ? 200
+      : Number(activePlanObj.maxProperties ?? 999999)
+    : 999999;
+  const selectedExtraProps =
+    selectedMaxProps < 999999 && currentActiveProperties > selectedMaxProps
+      ? currentActiveProperties - selectedMaxProps
+      : 0;
+  const baseSelectedDue = activePlanObj
     ? billingCycle === 'YEARLY'
       ? Number(activePlanObj.yearlyPrice ?? activePlanObj.price * 12)
       : Number(activePlanObj.price)
     : 0;
+  const selectedDue = billingCycle === 'MONTHLY' ? baseSelectedDue + selectedExtraProps : baseSelectedDue;
 
   const content = (
     <SafeAreaView style={styles.container}>
@@ -307,12 +360,18 @@ export default function UpgradePlanModal({
 
           <View style={{ flex: 1, paddingRight: 10 }}>
             <Text style={styles.headerTitle} numberOfLines={1} allowFontScaling={false}>
-              {step === 'payment' ? 'Authorize.Net Payment' : 'Choose a Plan'}
+              {step === 'payment'
+                ? 'Authorize.Net Payment'
+                : viewMode === 'renew'
+                ? `Renew ${activePlanObj?.name || user?.planName || 'Plan'}`
+                : 'Choose a Plan'}
             </Text>
             <Text style={styles.headerSub} numberOfLines={1} allowFontScaling={false}>
               {step === 'payment'
                 ? `${checkoutPlanLabel} • $${checkoutAmount.toFixed(2)}`
-                : `Current plan: ${user?.planName || 'Free Trial'} • Instant upgrade`}
+                : viewMode === 'renew'
+                ? 'Extends your current plan by 1 full cycle — no days lost'
+                : `Current plan: ${user?.planName || 'Free Trial'} • Switch tier anytime`}
             </Text>
           </View>
 
@@ -359,40 +418,126 @@ export default function UpgradePlanModal({
 
               {loadingPlans ? (
                 <ActivityIndicator size="large" color="#2563eb" style={{ marginTop: 40 }} />
+              ) : viewMode === 'renew' && activePlanObj ? (
+                (() => {
+                  const p = activePlanObj;
+                  const isYearly = billingCycle === 'YEARLY';
+                  const perMo = isYearly
+                    ? Math.round((Number(p.yearlyPrice ?? p.price * 12) / 12) * 100) / 100
+                    : Number(p.price);
+                  const totalDue = isYearly ? Number(p.yearlyPrice ?? p.price * 12) : Number(p.price);
+                  const isTier4 = String(p.name || '').toLowerCase().includes('tier 4');
+                  const propCap = isTier4 && (p.maxProperties ?? 999999) >= 999999 ? 200 : p.maxProperties ?? 10;
+                  const unitCap = isTier4 && ((p.maxUnits ?? 200) === 100 || (p.maxUnits ?? 200) >= 999999) ? 200 : p.maxUnits ?? 10;
+                  const propText = propCap >= 999999 ? 'Unlimited Properties' : `Up to ${propCap} Properties`;
+                  const unitText = `Up to ${unitCap} Units`;
+
+                  return (
+                    <View style={{ gap: 12 }}>
+                      <View style={[styles.planCard, styles.planCardSelected]}>
+                        <View style={styles.cardTopRow}>
+                          <View style={styles.cardTitleGroup}>
+                            <Ionicons name="checkmark-circle" size={22} color="#2563eb" />
+                            <Text style={styles.planName} allowFontScaling={false}>{p.name}</Text>
+                            <View style={styles.currentBadge}>
+                              <Text style={styles.currentBadgeText} allowFontScaling={false}>Current</Text>
+                            </View>
+                          </View>
+
+                          <View style={{ alignItems: 'flex-end' }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+                              <Text style={[styles.planPrice, { color: isDarkMode ? '#60a5fa' : '#1d4ed8' }]} allowFontScaling={false}>
+                                ${perMo}
+                              </Text>
+                              <Text style={styles.planPerMo} allowFontScaling={false}>/mo</Text>
+                            </View>
+                            {isYearly && (
+                              <Text style={styles.planYearlySub} allowFontScaling={false}>
+                                ${totalDue} billed yearly
+                              </Text>
+                            )}
+                          </View>
+                        </View>
+
+                        <View style={styles.cardMetaRow}>
+                          <Ionicons name="checkmark" size={14} color="#10b981" />
+                          <Text style={styles.limitText} numberOfLines={2} allowFontScaling={false}>
+                            {propText}  •  {unitText}
+                          </Text>
+                        </View>
+                        {isTier4 && (
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#2563eb', marginTop: 4 }} allowFontScaling={false}>
+                            📧 Above 200? Email sales@whatslandlord.com
+                          </Text>
+                        )}
+                      </View>
+
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 12, borderRadius: 12, borderWidth: 1, borderColor: isDarkMode ? '#334155' : '#cbd5e1', backgroundColor: isDarkMode ? '#1e293b' : '#f8fafc', gap: 10 }}>
+                        <Text style={{ flex: 1, fontSize: 12, fontWeight: '600', color: colors.textSecondary }} allowFontScaling={false}>
+                          Want to upgrade or downgrade to another tier?
+                        </Text>
+                        <TouchableOpacity
+                          onPress={() => {
+                            const nextPlan = pickNonCurrentPlan(plans);
+                            if (nextPlan) setSelectedPlanName(nextPlan.name);
+                            setViewMode('switch');
+                          }}
+                          style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: '#2563eb', backgroundColor: isDarkMode ? '#0f172a' : '#fff' }}
+                          activeOpacity={0.8}
+                        >
+                          <Text style={{ fontSize: 12, fontWeight: '800', color: '#2563eb' }} allowFontScaling={false}>
+                            Switch Plan
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  );
+                })()
               ) : (
                 plans.map((p) => {
-                  const isSelected = selectedPlanName === p.name;
-                  const isCurrentPlan = String(user?.planName || '').toLowerCase() === String(p.name || '').toLowerCase();
+                  const isCurrentPlan = !isTrialUser && String(p.name || '').trim().toLowerCase() === curPlanLower;
+                  const isSelected = !isCurrentPlan && selectedPlanName === p.name;
                   const isTier1 = String(p.name || '').toLowerCase().includes('tier 1');
                   const isYearly = billingCycle === 'YEARLY';
                   const perMo = isYearly
                     ? Math.round((Number(p.yearlyPrice ?? p.price * 12) / 12) * 100) / 100
                     : Number(p.price);
                   const totalDue = isYearly ? Number(p.yearlyPrice ?? p.price * 12) : Number(p.price);
-                  const isTier4 = String(p.name || '').toLowerCase().includes('tier 4') || Number(p.overagePricePerUnit || 0) > 0;
-                  const propText = (p.maxProperties ?? 999999) >= 999999 ? 'Unlimited Properties' : `Up to ${p.maxProperties} Properties`;
-                  const unitText = isTier4
-                    ? `${p.maxUnits || 100} Units (+$${Number(p.overagePricePerUnit || 0.5).toFixed(2)}/unit >100)`
-                    : `Up to ${p.maxUnits} Units`;
+                  const isTier4 = String(p.name || '').toLowerCase().includes('tier 4');
+                  const propCap = isTier4 && (p.maxProperties ?? 999999) >= 999999 ? 200 : p.maxProperties ?? 10;
+                  const unitCap = isTier4 && ((p.maxUnits ?? 200) === 100 || (p.maxUnits ?? 200) >= 999999) ? 200 : p.maxUnits ?? 10;
+                  const propText = propCap >= 999999 ? 'Unlimited Properties' : `Up to ${propCap} Properties`;
+                  const unitText = `Up to ${unitCap} Units`;
+                  const planExtraProps =
+                    propCap < 999999 && currentActiveProperties > propCap
+                      ? currentActiveProperties - propCap
+                      : 0;
 
                   return (
                     <TouchableOpacity
                       key={p.id || p.name}
-                      activeOpacity={0.9}
-                      onPress={() => setSelectedPlanName(p.name)}
-                      style={[styles.planCard, isSelected && styles.planCardSelected]}
+                      activeOpacity={isCurrentPlan ? 1 : 0.9}
+                      disabled={isCurrentPlan}
+                      onPress={() => {
+                        if (!isCurrentPlan) setSelectedPlanName(p.name);
+                      }}
+                      style={[
+                        styles.planCard,
+                        isSelected && styles.planCardSelected,
+                        isCurrentPlan && { opacity: 0.52 },
+                      ]}
                     >
                       <View style={styles.cardTopRow}>
                         <View style={styles.cardTitleGroup}>
                           <Ionicons
-                            name={isSelected ? 'checkmark-circle' : 'ellipse-outline'}
-                            size={22}
-                            color={isSelected ? '#2563eb' : isDarkMode ? '#475569' : '#cbd5e1'}
+                            name={isCurrentPlan ? 'lock-closed' : isSelected ? 'checkmark-circle' : 'ellipse-outline'}
+                            size={20}
+                            color={isCurrentPlan ? '#94a3b8' : isSelected ? '#2563eb' : isDarkMode ? '#475569' : '#cbd5e1'}
                           />
                           <Text style={styles.planName} allowFontScaling={false}>{p.name}</Text>
                           {isCurrentPlan ? (
                             <View style={styles.currentBadge}>
-                              <Text style={styles.currentBadgeText} allowFontScaling={false}>Current</Text>
+                              <Text style={styles.currentBadgeText} allowFontScaling={false}>Current Plan</Text>
                             </View>
                           ) : isTier1 ? (
                             <View style={styles.popularBadge}>
@@ -422,21 +567,38 @@ export default function UpgradePlanModal({
                           {propText}  •  {unitText}
                         </Text>
                       </View>
+                      {isTier4 && (
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#2563eb', marginTop: 4 }} allowFontScaling={false}>
+                          📧 Above 200? Email sales@whatslandlord.com
+                        </Text>
+                      )}
+                      {!isCurrentPlan && planExtraProps > 0 && (
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#d97706', marginTop: 4 }} allowFontScaling={false}>
+                          +${planExtraProps}/mo ({planExtraProps} extra props × $1)
+                        </Text>
+                      )}
                     </TouchableOpacity>
                   );
                 })
+              )}
+              {selectedExtraProps > 0 && (
+                <View style={{ backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#f59e0b', borderRadius: 12, padding: 12, marginTop: 6 }}>
+                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#92400e', lineHeight: 16 }} allowFontScaling={false}>
+                    Downgrade Notice: You have {currentActiveProperties} active properties (tier limit: {selectedMaxProps}). Keeping {selectedExtraProps} extra {selectedExtraProps === 1 ? 'property' : 'properties'} adds ${selectedExtraProps}/mo ($1/property){billingCycle === 'YEARLY' ? ' billed monthly.' : ' in today’s checkout.'}
+                  </Text>
+                </View>
               )}
             </ScrollView>
 
             <View style={styles.footerBar}>
               <TouchableOpacity
-                style={[styles.payBtn, !activePlanObj && { opacity: 0.5 }]}
-                disabled={!activePlanObj}
+                style={[styles.payBtn, (!activePlanObj || isSwitchDisabledCurrent) && { opacity: 0.5 }]}
+                disabled={!activePlanObj || isSwitchDisabledCurrent}
                 onPress={() => startCheckout(activePlanObj?.name)}
                 activeOpacity={0.88}
               >
                 <Text style={styles.payBtnText} allowFontScaling={false}>
-                  Proceed to Pay ${selectedDue}
+                  {viewMode === 'renew' ? `Renew & Pay $${selectedDue}` : `Proceed to Pay $${selectedDue}`}
                 </Text>
                 <Ionicons name="arrow-forward" size={17} color="#fff" />
               </TouchableOpacity>
