@@ -45,6 +45,9 @@ export const SuperAdminDashboardPage: React.FC = () => {
   const metrics = {
     activeCompanies: stats?.activeCompanies ?? 0,
     activeUsers: stats?.activeUsers ?? stats?.totalUsers ?? 0,
+    activeTeamUsers: stats?.activeTeamUsers ?? stats?.activeUsers ?? 0,
+    activeTenants: stats?.activeTenants ?? 0,
+    activeOwners: stats?.activeOwners ?? 0,
     monthlyRecurringRevenue: stats?.totalArr ?? 0,
     activeSubscriptions: stats?.activeSubscriptions ?? 0,
     newCompaniesThisMonth: stats?.newCompaniesThisMonth ?? 0,
@@ -101,7 +104,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
           icon={<Users className="w-5 h-5" />}
           trend={metrics.newUsersThisWeek > 0 ? 'up' : 'neutral'}
           trendLabel={`+${metrics.newUsersThisWeek} new`}
-          description="this week"
+          description={`Team: ${metrics.activeTeamUsers} · Tenants: ${metrics.activeTenants} · Owners: ${metrics.activeOwners}`}
           loading={loading && !stats}
         />
         <StatsCard

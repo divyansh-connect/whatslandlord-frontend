@@ -96,7 +96,7 @@ export const StatsCard: React.FC<StatsCardProps> = ({
             </span>
           )}
           {description && (
-            <span className="text-muted-foreground font-medium truncate max-w-[130px]" title={description}>
+            <span className="text-muted-foreground font-medium min-w-0 leading-snug" title={description}>
               {description}
             </span>
           )}

@@ -3018,7 +3018,7 @@ const SubscriptionPlansPage: React.FC = () => {
         name: editingPlan.name,
         price: Number(editingPlan.price || 0),
         yearlyPrice: Number(editingPlan.yearlyPrice || 0),
-        overagePricePerUnit: Number(editingPlan.overagePricePerUnit || 0),
+        overagePricePerUnit: 0,
         maxProperties: Number(editingPlan.maxProperties || 999999),
         maxUnits: Number(editingPlan.maxUnits || 999999),
         features: editingPlan.features,
@@ -3092,13 +3092,7 @@ const SubscriptionPlansPage: React.FC = () => {
                     </div>
                   </div>
                 </div>
-                {p.id && (
-                  <div className="pt-4 mt-4 border-t">
-                    <Button type="button" variant="outline" size="sm" onClick={() => setEditingPlan({ ...p })} className="w-full text-xs font-bold">
-                      <Edit className="w-3.5 h-3.5 mr-1.5" /> Edit Tier & Limits
-                    </Button>
-                  </div>
-                )}
+                {/* Edit Tier & Limits button hidden per user request */}
               </div>
             );
           })}
@@ -3125,10 +3119,6 @@ const SubscriptionPlansPage: React.FC = () => {
               <div className="space-y-1">
                 <label className="text-[10px] font-bold uppercase text-muted-foreground">Max / Base Units</label>
                 <input type="number" value={editingPlan.maxUnits} onChange={(e) => setEditingPlan({ ...editingPlan, maxUnits: e.target.value })} className="w-full p-2 rounded-lg border bg-secondary font-bold" />
-              </div>
-              <div className="col-span-2 space-y-1">
-                <label className="text-[10px] font-bold uppercase text-muted-foreground">Overage $/unit (optional, 0 for Tier 1–4)</label>
-                <input type="number" step="0.01" value={editingPlan.overagePricePerUnit ?? 0} onChange={(e) => setEditingPlan({ ...editingPlan, overagePricePerUnit: e.target.value })} className="w-full p-2 rounded-lg border bg-secondary font-bold" />
               </div>
             </div>
             <div className="flex justify-end gap-2 pt-2 border-t">
