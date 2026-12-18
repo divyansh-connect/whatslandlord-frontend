@@ -3645,12 +3645,25 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
 
                     <View style={styles.intCardActionRow}>
                       <TouchableOpacity
-                        style={styles.connectApiBtn}
+                        style={[
+                          styles.connectApiBtn,
+                          isConnected && {
+                            backgroundColor: isDarkMode ? '#1e293b' : '#ffffff',
+                            borderWidth: 1,
+                            borderColor: isDarkMode ? '#475569' : '#cbd5e1',
+                          },
+                        ]}
                         onPress={() => handleOpenIntegrationConfig(item)}
                         activeOpacity={0.85}
                       >
-                        <Text style={styles.connectApiBtnText} allowFontScaling={false}>
-                          Connect API
+                        <Text
+                          style={[
+                            styles.connectApiBtnText,
+                            isConnected && { color: colors.textPrimary },
+                          ]}
+                          allowFontScaling={false}
+                        >
+                          {isConnected ? 'Disconnect' : 'Connect API'}
                         </Text>
                       </TouchableOpacity>
                     </View>
@@ -4241,7 +4254,7 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
                           placeholderTextColor={colors.textMuted}
                           value={intAuthToken}
                           onChangeText={setIntAuthToken}
-                          secureTextEntry={!showIntAuthToken}
+                          secureTextEntry={!showIntAuthToken && intAuthToken !== '******'}
                           autoCapitalize="none"
                           editable={selectedIntegration?.status !== 'Active' || isEditingInt}
                         />
@@ -4296,7 +4309,7 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
                           placeholderTextColor={colors.textMuted}
                           value={intAuthToken}
                           onChangeText={setIntAuthToken}
-                          secureTextEntry={!showIntAuthToken}
+                          secureTextEntry={!showIntAuthToken && intAuthToken !== '******'}
                           autoCapitalize="none"
                           editable={selectedIntegration?.status !== 'Active' || isEditingInt}
                         />
@@ -4339,7 +4352,7 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
                           placeholderTextColor={colors.textMuted}
                           value={intAuthToken}
                           onChangeText={setIntAuthToken}
-                          secureTextEntry={!showIntAuthToken}
+                          secureTextEntry={!showIntAuthToken && intAuthToken !== '******'}
                           autoCapitalize="none"
                           editable={selectedIntegration?.status !== 'Active' || isEditingInt}
                         />
@@ -4382,7 +4395,7 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
                           placeholderTextColor={colors.textMuted}
                           value={intAuthToken}
                           onChangeText={setIntAuthToken}
-                          secureTextEntry={!showIntAuthToken}
+                          secureTextEntry={!showIntAuthToken && intAuthToken !== '******'}
                           autoCapitalize="none"
                           editable={selectedIntegration?.status !== 'Active' || isEditingInt}
                         />
@@ -4425,7 +4438,7 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
                           placeholderTextColor={colors.textMuted}
                           value={intAuthToken}
                           onChangeText={setIntAuthToken}
-                          secureTextEntry={!showIntAuthToken}
+                          secureTextEntry={!showIntAuthToken && intAuthToken !== '******'}
                           autoCapitalize="none"
                           editable={selectedIntegration?.status !== 'Active' || isEditingInt}
                         />
@@ -4486,7 +4499,7 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
                           placeholderTextColor={colors.textMuted}
                           value={intAuthToken}
                           onChangeText={setIntAuthToken}
-                          secureTextEntry={!showIntAuthToken}
+                          secureTextEntry={!showIntAuthToken && intAuthToken !== '******'}
                           autoCapitalize="none"
                           editable={selectedIntegration?.status !== 'Active' || isEditingInt}
                         />
@@ -4550,19 +4563,10 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
             {/* Modal Actions with Modern Spacious Layout */}
             <View style={styles.intModalFooterWrap}>
               {selectedIntegration?.status === 'Active' && !isEditingInt ? (
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}>
-                  <TouchableOpacity
-                    style={[styles.intCancelModalBtn, { borderColor: 'rgba(239, 68, 68, 0.4)', backgroundColor: 'rgba(239, 68, 68, 0.08)' }]}
-                    onPress={handleDisconnectIntegration}
-                    disabled={isSavingIntegration}
-                    activeOpacity={0.75}
-                  >
-                    <Text style={[styles.intCancelModalBtnText, { color: '#ef4444', fontWeight: '800' }]} allowFontScaling={false}>Disconnect</Text>
-                  </TouchableOpacity>
-
-                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                <View style={{ width: '100%', gap: 10 }}>
+                  <View style={{ flexDirection: 'row', width: '100%', gap: 10 }}>
                     <TouchableOpacity
-                      style={styles.intCancelModalBtn}
+                      style={[styles.intCancelModalBtn, { flex: 1 }]}
                       onPress={() => setSelectedIntegration(null)}
                       activeOpacity={0.75}
                     >
@@ -4570,7 +4574,7 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
                     </TouchableOpacity>
 
                     <TouchableOpacity
-                      style={[styles.intSaveModalBtn, { backgroundColor: '#38bdf8' }]}
+                      style={[styles.intSaveModalBtn, { flex: 1, backgroundColor: '#38bdf8' }]}
                       onPress={() => setIsEditingInt(true)}
                       activeOpacity={0.85}
                     >
@@ -4579,6 +4583,15 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
                       </Text>
                     </TouchableOpacity>
                   </View>
+
+                  <TouchableOpacity
+                    style={[styles.intCancelModalBtn, { flex: 0, width: '100%', borderColor: 'rgba(239, 68, 68, 0.4)', backgroundColor: 'rgba(239, 68, 68, 0.08)' }]}
+                    onPress={handleDisconnectIntegration}
+                    disabled={isSavingIntegration}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={[styles.intCancelModalBtnText, { color: '#ef4444', fontWeight: '800' }]} allowFontScaling={false}>Disconnect</Text>
+                  </TouchableOpacity>
                 </View>
               ) : (
                 <View style={[styles.intFooterBtnRow, { width: '100%', justifyContent: 'flex-end', gap: 10 }]}>
