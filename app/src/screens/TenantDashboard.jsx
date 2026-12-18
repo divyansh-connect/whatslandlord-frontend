@@ -20,6 +20,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import { isNoticeForTenant } from '../utils/tenantNoticeHelper';
 import { CustomDatePicker } from '../components/CustomDatePicker';
+import TenantPaymentGatewayModal from '../components/TenantPaymentGatewayModal';
 
 export const TenantDashboard = ({ onNavigate, onOpenMenu }) => {
   const { user, logout, refreshAccessToken } = useAuthStore();
@@ -63,11 +64,8 @@ export const TenantDashboard = ({ onNavigate, onOpenMenu }) => {
   const [screeningModalOpen, setScreeningModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  // Payment Gateway SDK states
+  // Payment Gateway state
   const [activeGateway, setActiveGateway] = useState(null);
-  const [sdkModalVisible, setSdkModalVisible] = useState(false);
-  const [razorpayOrder, setRazorpayOrder] = useState(null);
-  const [processingGateway, setProcessingGateway] = useState(false);
 
   // Ticket Form
   const [ticketTitle, setTicketTitle] = useState('');
@@ -224,214 +222,6 @@ export const TenantDashboard = ({ onNavigate, onOpenMenu }) => {
     setRefreshing(true);
     fetchTenantPortalData();
   };
-
-  // Payment Initiation Flow: Razorpay SDK (if active) or Direct Fallback
-  const handleInitiatePayment = async () => {
-    const payAmount = tenantData.outstandingBalance > 0 ? tenantData.outstandingBalance : tenantData.currentRent;
-    if (payAmount <= 0) return;
-
-    if (activeGateway?.provider !== 'RAZORPAY') {
-      Alert.alert(
-        'Payment Gateway Unavailable',
-        'Online payment gateway is not configured yet. Please contact your property manager to enable online payments.'
-      );
-      return;
-    }
-
-    try {
-      setSubmitting(true);
-      setProcessingGateway(true);
-
-      const orderRes = await apiClient.post(
-        '/payments/razorpay-order',
-        {
-          amount: Number(payAmount),
-          currency: 'USD',
-          propertyId: tenantData.propertyId,
-        },
-        logout,
-        refreshAccessToken
-      );
-
-      const orderData = orderRes?.data || orderRes;
-      if (!orderData?.orderId || !orderData?.keyId) {
-        throw new Error('Failed to create Razorpay Order.');
-      }
-
-      setRazorpayOrder(orderData);
-      setPayModalVisible(false);
-      setSdkModalVisible(true);
-    } catch (err) {
-      Alert.alert('Payment Gateway Error', err.message || 'Could not connect to payment gateway.');
-    } finally {
-      setSubmitting(false);
-      setProcessingGateway(false);
-    }
-  };
-
-  const handleDirectPay = async (payAmount) => {
-    try {
-      setSubmitting(true);
-      await apiClient.post(
-        '/payments',
-        {
-          amount: Number(payAmount),
-          baseAmount: Number(payAmount),
-          paymentMethod: 'ACH',
-          status: 'Paid',
-          paidDate: new Date().toISOString(),
-          referenceNumber: `RCP-${Math.floor(100000 + Math.random() * 900000)}-ZTR`,
-          tenantId: user?.id && user.id.length > 10 ? user.id : undefined,
-          propertyId: tenantData.propertyId || undefined,
-        },
-        logout,
-        refreshAccessToken
-      );
-      setPayModalVisible(false);
-      Alert.alert(
-        'Payment Recorded',
-        `Thank you! Your rent payment of $${Number(payAmount).toLocaleString()} has been processed successfully.`
-      );
-      fetchTenantPortalData();
-    } catch (e) {
-      Alert.alert('Payment Error', e.message || 'Payment processing failed. Please try again.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleWebViewMessage = async (event) => {
-    try {
-      const data = JSON.parse(event.nativeEvent.data);
-      if (data.event === 'CANCELLED') {
-        setSdkModalVisible(false);
-        setRazorpayOrder(null);
-      } else if (data.event === 'FAILED') {
-        setSdkModalVisible(false);
-        setRazorpayOrder(null);
-        Alert.alert('Payment Failed', data.error || 'Payment was declined by Razorpay.');
-      } else if (data.event === 'SUCCESS') {
-        setSdkModalVisible(false);
-        setRazorpayOrder(null);
-        setLoading(true);
-
-        const payAmount = tenantData.outstandingBalance > 0 ? tenantData.outstandingBalance : tenantData.currentRent;
-
-        await apiClient.post(
-          '/payments/verify-razorpay',
-          {
-            razorpayOrderId: data.razorpay_order_id,
-            razorpayPaymentId: data.razorpay_payment_id,
-            razorpaySignature: data.razorpay_signature,
-            amount: Number(payAmount),
-            propertyId: tenantData.propertyId,
-          },
-          logout,
-          refreshAccessToken
-        );
-
-        Alert.alert(
-          'Payment Successful! 🎉',
-          `Thank you! Your rent payment of $${Number(payAmount).toLocaleString()} has been verified and settled via Razorpay.`
-        );
-        fetchTenantPortalData();
-      }
-    } catch (err) {
-      console.log('Error verifying Razorpay payment:', err.message);
-      setSdkModalVisible(false);
-      Alert.alert('Verification Issue', 'Payment was submitted to gateway. Please check your transaction history.');
-    } finally {
-      setLoading(false);
-      setSubmitting(false);
-    }
-  };
-
-  const razorpayHtml = useMemo(() => {
-    if (!razorpayOrder) return '';
-    const propTitle = activeGateway?.propertyName || tenantData.propertyName || 'WhatsLandlord';
-    return `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-        <style>
-          * { box-sizing: border-box; }
-          body {
-            background-color: #090d16;
-            margin: 0;
-            padding: 0;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            height: 100vh;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            color: #f8fafc;
-          }
-          .loader { text-align: center; }
-          .spinner {
-            border: 3px solid rgba(56, 189, 248, 0.2);
-            border-top: 3px solid #38bdf8;
-            border-radius: 50%;
-            width: 38px;
-            height: 38px;
-            animation: spin 0.8s linear infinite;
-            margin: 0 auto 14px auto;
-          }
-          @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-        </style>
-        <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-      </head>
-      <body>
-        <div class="loader">
-          <div class="spinner"></div>
-          <div style="font-size: 14px; font-weight: 700; color: #f8fafc;">Launching Razorpay SDK...</div>
-          <div style="font-size: 12px; color: #94a3b8; margin-top: 4px;">Secure 256-Bit SSL Gateway</div>
-        </div>
-        <script>
-          var options = {
-            key: "${razorpayOrder.keyId}",
-            amount: "${razorpayOrder.amount}",
-            currency: "${razorpayOrder.currency || 'USD'}",
-            name: "${propTitle.replace(/["'\\]/g, '')}",
-            description: "Rent Payment - ${tenantData.unitNumber}",
-            order_id: "${razorpayOrder.orderId}",
-            prefill: {
-              name: "${tenantData.name.replace(/["'\\]/g, '')}",
-              email: "${user?.email || ''}",
-              contact: "${user?.phone || ''}"
-            },
-            theme: { color: "#38bdf8" },
-            modal: {
-              ondismiss: function() {
-                window.ReactNativeWebView.postMessage(JSON.stringify({ event: 'CANCELLED' }));
-              }
-            },
-            handler: function(response) {
-              window.ReactNativeWebView.postMessage(JSON.stringify({
-                event: 'SUCCESS',
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_signature: response.razorpay_signature
-              }));
-            }
-          };
-          var rzp = new Razorpay(options);
-          rzp.on('payment.failed', function(resp) {
-            window.ReactNativeWebView.postMessage(JSON.stringify({
-              event: 'FAILED',
-              error: resp.error ? resp.error.description : 'Payment Failed'
-            }));
-          });
-          window.onload = function() {
-            setTimeout(function() {
-              rzp.open();
-            }, 300);
-          };
-        </script>
-      </body>
-      </html>
-    `;
-  }, [razorpayOrder, activeGateway, tenantData, user]);
 
   const handleCreateTicket = async () => {
     if (submitting) return;
@@ -844,177 +634,23 @@ export const TenantDashboard = ({ onNavigate, onOpenMenu }) => {
       <View style={{ height: 24 }} />
 
       {/* =========================================================================
-          PAY RENT MODAL
+          SHARED TENANT MULTI-GATEWAY CHECKOUT MODAL (Authorize.Net / Stripe / Razorpay)
           ========================================================================= */}
-      <Modal visible={payModalVisible} animationType="fade" transparent onRequestClose={() => setPayModalVisible(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalBox, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-            <View style={styles.modalIconCenter}>
-              <Ionicons
-                name={activeGateway?.provider === 'RAZORPAY' ? 'flash' : 'card-outline'}
-                size={36}
-                color={activeGateway?.provider === 'RAZORPAY' ? '#38bdf8' : '#0284c7'}
-              />
-            </View>
-            <Text style={[styles.modalTitle, { color: colors.textPrimary }]} allowFontScaling={false}>
-              Confirm Rent Payment
-            </Text>
-            <Text style={[styles.modalSub, { color: colors.textSecondary }]} allowFontScaling={false}>
-              {tenantData.propertyName} • {tenantData.unitNumber}
-            </Text>
-
-            {/* Total Amount Box */}
-            <View style={[styles.payAmountBox, { backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9' }]}>
-              <Text style={styles.payAmountLabel}>TOTAL BALANCE DUE</Text>
-              <Text style={styles.payAmountValue}>
-                $
-                {(tenantData.outstandingBalance > 0
-                  ? tenantData.outstandingBalance
-                  : tenantData.currentRent
-                ).toLocaleString()}
-              </Text>
-            </View>
-
-            {/* Gateway Routing Indicator matching Web */}
-            {activeGateway?.provider === 'RAZORPAY' ? (
-              <View style={styles.gatewayBadgeBox}>
-                <View style={styles.gatewayBadgeHeader}>
-                  <Ionicons name="shield-checkmark" size={15} color="#38bdf8" />
-                  <Text style={styles.gatewayBadgeTitle}>Razorpay Online Gateway</Text>
-                </View>
-                <Text style={styles.gatewayBadgeSub}>
-                  {activeGateway?.source === 'PROPERTY' && activeGateway?.propertyName
-                    ? `Direct Property Gateway: ${activeGateway.propertyName}`
-                    : 'Company Gateway (Option 2 Fallback)'}
-                </Text>
-                <Text style={styles.gatewayBadgeMethods}>
-                  Supports: UPI • Cards • NetBanking • Wallets
-                </Text>
-              </View>
-            ) : (
-              <View style={[styles.gatewayBadgeBoxManual, { borderColor: 'rgba(245, 158, 11, 0.4)', backgroundColor: 'rgba(245, 158, 11, 0.08)' }]}>
-                <View style={styles.gatewayBadgeHeader}>
-                  <Ionicons name="alert-circle-outline" size={16} color="#f59e0b" />
-                  <Text style={[styles.gatewayBadgeTitle, { color: '#f59e0b' }]}>Gateway Not Configured</Text>
-                </View>
-                <Text style={[styles.gatewayBadgeSub, { color: colors.textSecondary, marginTop: 4, lineHeight: 17 }]}>
-                  Online payment gateway is not configured yet. Please contact your property manager to enable online payments.
-                </Text>
-              </View>
-            )}
-
-            <View style={styles.modalBtnRow}>
-              <TouchableOpacity
-                style={[styles.modalBtn, styles.modalCancelBtn]}
-                onPress={() => setPayModalVisible(false)}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.modalCancelBtnText} allowFontScaling={false}>
-                  Cancel
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[
-                  styles.modalBtn,
-                  styles.modalConfirmBtn,
-                  activeGateway?.provider === 'RAZORPAY'
-                    ? { backgroundColor: '#38bdf8' }
-                    : { backgroundColor: '#64748b', opacity: 0.6 },
-                ]}
-                onPress={handleInitiatePayment}
-                disabled={submitting || activeGateway?.provider !== 'RAZORPAY'}
-                activeOpacity={0.8}
-              >
-                {submitting ? (
-                  <ActivityIndicator color={activeGateway?.provider === 'RAZORPAY' ? '#0f172a' : '#ffffff'} />
-                ) : (
-                  <Text
-                    style={[
-                      styles.modalConfirmBtnText,
-                      activeGateway?.provider === 'RAZORPAY' ? { color: '#0f172a' } : { color: '#ffffff' },
-                    ]}
-                    allowFontScaling={false}
-                  >
-                    {activeGateway?.provider === 'RAZORPAY' ? '⚡ Open Razorpay SDK' : 'Payment Unavailable'}
-                  </Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* =========================================================================
-          RAZORPAY HOSTED SDK MODAL (IDENTICAL TO WEB CHECKOUT)
-          ========================================================================= */}
-      <Modal
-        visible={sdkModalVisible}
-        animationType="slide"
-        transparent={false}
-        onRequestClose={() => setSdkModalVisible(false)}
-      >
-        <View style={styles.sdkContainer}>
-          {/* Header Bar */}
-          <View style={styles.sdkHeader}>
-            <View style={styles.sdkHeaderLeft}>
-              <View style={styles.sdkLockCircle}>
-                <Ionicons name="lock-closed" size={16} color="#38bdf8" />
-              </View>
-              <View>
-                <Text style={styles.sdkHeaderTitle} allowFontScaling={false}>
-                  Razorpay Secure Gateway
-                </Text>
-                <Text style={styles.sdkHeaderSub} allowFontScaling={false}>
-                  {activeGateway?.propertyName || tenantData.propertyName} • 256-Bit SSL
-                </Text>
-              </View>
-            </View>
-            <TouchableOpacity
-              style={styles.sdkCloseBtn}
-              onPress={() => {
-                Alert.alert(
-                  'Cancel Payment?',
-                  'Are you sure you want to cancel this payment transaction?',
-                  [
-                    { text: 'No, Continue', style: 'cancel' },
-                    {
-                      text: 'Yes, Cancel',
-                      style: 'destructive',
-                      onPress: () => {
-                        setSdkModalVisible(false);
-                        setRazorpayOrder(null);
-                      },
-                    },
-                  ]
-                );
-              }}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            >
-              <Ionicons name="close" size={22} color="#f8fafc" />
-            </TouchableOpacity>
-          </View>
-
-          {/* Razorpay Web SDK View */}
-          {sdkModalVisible && razorpayHtml ? (
-            <WebView
-              originWhitelist={['*']}
-              source={{ html: razorpayHtml }}
-              onMessage={handleWebViewMessage}
-              javaScriptEnabled={true}
-              domStorageEnabled={true}
-              startInLoadingState={true}
-              renderLoading={() => (
-                <View style={styles.sdkLoadingBox}>
-                  <ActivityIndicator size="large" color="#38bdf8" />
-                  <Text style={styles.sdkLoadingText}>Launching Razorpay SDK...</Text>
-                </View>
-              )}
-              style={styles.sdkWebView}
-            />
-          ) : null}
-        </View>
-      </Modal>
+      <TenantPaymentGatewayModal
+        visible={payModalVisible}
+        onClose={() => setPayModalVisible(false)}
+        amount={tenantData.outstandingBalance > 0 ? tenantData.outstandingBalance : tenantData.currentRent}
+        propertyId={tenantData.propertyId}
+        propertyName={tenantData.propertyName}
+        unitNumber={tenantData.unitNumber}
+        tenantName={tenantData.name}
+        tenantEmail={user?.email}
+        tenantPhone={user?.phone}
+        onPaymentSuccess={() => {
+          setPayModalVisible(false);
+          fetchTenantPortalData();
+        }}
+      />
 
       {/* =========================================================================
           SUBMIT REPAIR MODAL

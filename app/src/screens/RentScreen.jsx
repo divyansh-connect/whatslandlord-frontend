@@ -19,6 +19,7 @@ import apiClient from '../api/client';
 import { useAuthStore, useThemeStore } from '../store/useStore';
 import { useThemeColors } from '../theme';
 import { Ionicons } from '@expo/vector-icons';
+import TenantPaymentGatewayModal from '../components/TenantPaymentGatewayModal';
 
 // Animated Touchable Component
 const AnimatedTouchable = ({ children, onPress, style, disabled }) => {
@@ -75,17 +76,10 @@ export const RentScreen = () => {
 
   // Submit Rent Payment Modal State
   const [isPayModalOpen, setIsPayModalOpen] = useState(false);
+  const [gatewayModalVisible, setGatewayModalVisible] = useState(false);
   const [paymentOption, setPaymentOption] = useState('full'); // 'full' or 'partial'
   const [payAmount, setPayAmount] = useState('0');
-  const [paymentMethod, setPaymentMethod] = useState('ACH'); // 'ACH', 'Credit Card', 'Debit Card'
-  const [submittingPay, setSubmittingPay] = useState(false);
-
-  // ACH Bank details state
-  const [achHolderName, setAchHolderName] = useState('');
-  const [achBankName, setAchBankName] = useState('Chase Bank');
-  const [achRoutingNumber, setAchRoutingNumber] = useState('');
-  const [achAccountNumber, setAchAccountNumber] = useState('');
-  const [achAccountType, setAchAccountType] = useState('Checking'); // 'Checking' or 'Savings'
+  const [tenantContext, setTenantContext] = useState({ propertyId: null, propertyName: '', unitNumber: '' });
 
   // Animations
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -118,22 +112,24 @@ export const RentScreen = () => {
   }, [outstandingBalance, paymentOption]);
 
   const amountNum = parseFloat(payAmount) || 0;
-  const convenienceFee = paymentMethod === 'ACH' 
-    ? 0 
-    : paymentMethod === 'Credit Card' 
-      ? Number((amountNum * 0.029).toFixed(2)) 
-      : 4.99;
-  const totalCharge = amountNum + convenienceFee;
+  const totalCharge = amountNum;
 
-  // Strictly fetch from live Railway endpoints: GET /payments & GET /invoices & GET /portal/tenant/metrics
+  // Strictly fetch from live backend endpoints
   const fetchLiveFinancials = async () => {
     try {
       setLoading(true);
-      const [paymentsRes, invoicesRes, metricsRes] = await Promise.all([
+      const [paymentsRes, invoicesRes, metricsRes, profileRes] = await Promise.all([
         apiClient.get('/payments', logout, refreshAccessToken).catch(() => null),
         apiClient.get('/invoices', logout, refreshAccessToken).catch(() => null),
         apiClient.get('/portal/tenant/metrics', logout, refreshAccessToken).catch(() => null),
+        apiClient.get('/portal/tenant/profile', logout, refreshAccessToken).catch(() => null),
       ]);
+      const prof = profileRes?.data || profileRes || {};
+      setTenantContext({
+        propertyId: prof?.propertyId || prof?.unit?.propertyId || null,
+        propertyName: prof?.propertyName || prof?.unit?.property?.name || '',
+        unitNumber: prof?.unitNumber || prof?.unit?.unitNumber || '',
+      });
 
       const rawPayments = Array.isArray(paymentsRes) ? paymentsRes : (paymentsRes?.data || []);
       const rawInvoices = Array.isArray(invoicesRes) ? invoicesRes : (invoicesRes?.data || []);
@@ -210,35 +206,17 @@ export const RentScreen = () => {
     fetchLiveFinancials();
   }, []);
 
-  const handleSubmitPayment = async () => {
+  const handleProceedToGateway = () => {
     if (amountNum <= 0) {
-      Alert.alert('Error', 'Please enter a valid payment amount');
+      Alert.alert('Error', 'Please enter a valid payment amount.');
       return;
     }
-
-    setSubmittingPay(true);
-    try {
-      await apiClient.post(
-        '/payments',
-        {
-          amount: totalCharge,
-          baseAmount: amountNum,
-          paymentMethod: paymentMethod,
-          status: 'Paid',
-          tenantId: user?.id || '',
-        },
-        logout,
-        refreshAccessToken
-      );
-      fetchLiveFinancials();
-      setIsPayModalOpen(false);
-      Alert.alert(es ? 'Pago Exitoso' : 'Payment Successful', es ? `Pago de $${totalCharge.toFixed(2)} vía ${paymentMethod} enviado!` : `Rent payment of $${totalCharge.toFixed(2)} via ${paymentMethod} submitted!`);
-    } catch (e) {
-      console.log('Post payment error:', e.message);
-      Alert.alert('Payment Error', e.message || 'Payment processing failed. Please try again.');
-    } finally {
-      setSubmittingPay(false);
+    if (outstandingBalance > 0 && amountNum > outstandingBalance) {
+      Alert.alert('Error', `Amount cannot exceed your outstanding balance of $${outstandingBalance.toFixed(2)}.`);
+      return;
     }
+    setIsPayModalOpen(false);
+    setGatewayModalVisible(true);
   };
 
   const filteredLedger = ledger.filter((item) => {
@@ -521,136 +499,9 @@ export const RentScreen = () => {
                 </>
               )}
 
-              {/* PAYMENT METHOD */}
-              <Text style={styles.inputLabel} allowFontScaling={false}>PAYMENT METHOD</Text>
-              <View style={styles.methodSelectorRow}>
-                <TouchableOpacity 
-                  style={[styles.methodChip, paymentMethod === 'ACH' && styles.methodChipActive]}
-                  onPress={() => setPaymentMethod('ACH')}
-                >
-                  <Ionicons name="business-outline" size={14} color={paymentMethod === 'ACH' ? '#0f172a' : '#94a3b8'} style={{ marginBottom: 2 }} />
-                  <Text style={[styles.methodChipText, paymentMethod === 'ACH' && styles.methodChipTextActive]} allowFontScaling={false}>ACH BANK</Text>
-                  <Text style={styles.methodChipFee} allowFontScaling={false}>$0.00 fee</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity 
-                  style={[styles.methodChip, paymentMethod === 'Credit Card' && styles.methodChipActive]}
-                  onPress={() => setPaymentMethod('Credit Card')}
-                >
-                  <Ionicons name="card-outline" size={14} color={paymentMethod === 'Credit Card' ? '#0f172a' : '#94a3b8'} style={{ marginBottom: 2 }} />
-                  <Text style={[styles.methodChipText, paymentMethod === 'Credit Card' && styles.methodChipTextActive]} allowFontScaling={false}>CREDIT CARD</Text>
-                  <Text style={styles.methodChipFee} allowFontScaling={false}>2.9% fee</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity 
-                  style={[styles.methodChip, paymentMethod === 'Debit Card' && styles.methodChipActive]}
-                  onPress={() => setPaymentMethod('Debit Card')}
-                >
-                  <Ionicons name="card-outline" size={14} color={paymentMethod === 'Debit Card' ? '#0f172a' : '#94a3b8'} style={{ marginBottom: 2 }} />
-                  <Text style={[styles.methodChipText, paymentMethod === 'Debit Card' && styles.methodChipTextActive]} allowFontScaling={false}>DEBIT CARD</Text>
-                  <Text style={styles.methodChipFee} allowFontScaling={false}>$4.99 fee</Text>
-                </TouchableOpacity>
-              </View>
-
-              {/* ACH BANK DETAILS */}
-              {paymentMethod === 'ACH' && (
-                <View style={styles.bankForm}>
-                  <Text style={styles.bankFormHeader} allowFontScaling={false}>ACH BANK INFORMATION</Text>
-                  
-                  <Text style={styles.inputLabel} allowFontScaling={false}>ACCOUNT HOLDER NAME</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="E.g., Jane Doe"
-                    placeholderTextColor="#64748b"
-                    value={achHolderName}
-                    onChangeText={setAchHolderName}
-                  />
-
-                  <View style={{ flexDirection: 'row', gap: 10 }}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.inputLabel} allowFontScaling={false}>BANK</Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder="Chase Bank"
-                        placeholderTextColor="#64748b"
-                        value={achBankName}
-                        onChangeText={setAchBankName}
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.inputLabel} allowFontScaling={false}>ACCOUNT TYPE</Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder="Checking"
-                        placeholderTextColor="#64748b"
-                        value={achAccountType}
-                        onChangeText={setAchAccountType}
-                      />
-                    </View>
-                  </View>
-
-                  <View style={{ flexDirection: 'row', gap: 10 }}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.inputLabel} allowFontScaling={false}>ROUTING NUMBER</Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder="9-digit routing"
-                        placeholderTextColor="#64748b"
-                        keyboardType="numeric"
-                        value={achRoutingNumber}
-                        onChangeText={setAchRoutingNumber}
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.inputLabel} allowFontScaling={false}>ACCOUNT NUMBER</Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder="Account number"
-                        placeholderTextColor="#64748b"
-                        keyboardType="numeric"
-                        value={achAccountNumber}
-                        onChangeText={setAchAccountNumber}
-                      />
-                    </View>
-                  </View>
-                </View>
-              )}
-
-              {/* CARD DETAILS */}
-              {paymentMethod !== 'ACH' && (
-                <View style={styles.bankForm}>
-                  <Text style={styles.bankFormHeader} allowFontScaling={false}>CARD INFORMATION</Text>
-                  
-                  <Text style={styles.inputLabel} allowFontScaling={false}>CARDHOLDER NAME</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="E.g., Jane Doe"
-                    placeholderTextColor="#64748b"
-                    value={achHolderName}
-                    onChangeText={setAchHolderName}
-                  />
-
-                  <Text style={styles.inputLabel} allowFontScaling={false}>CARD NUMBER</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="XXXX XXXX XXXX XXXX"
-                    placeholderTextColor="#64748b"
-                    keyboardType="numeric"
-                  />
-                </View>
-              )}
-
               {/* PAYMENT SUMMARY */}
               <View style={styles.summaryCard}>
                 <View style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel} allowFontScaling={false}>Base Rent Amount</Text>
-                  <Text style={styles.summaryVal} allowFontScaling={false}>${amountNum.toFixed(2)}</Text>
-                </View>
-                <View style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel} allowFontScaling={false}>Convenience Fee ({paymentMethod})</Text>
-                  <Text style={styles.summaryVal} allowFontScaling={false}>${convenienceFee.toFixed(2)}</Text>
-                </View>
-                <View style={[styles.summaryRow, { borderTopWidth: 1, borderTopColor: '#334155', paddingTop: 8, marginTop: 4 }]}>
                   <Text style={[styles.summaryLabel, { fontWeight: '800', color: '#f8fafc' }]} allowFontScaling={false}>Total Charge</Text>
                   <Text style={[styles.summaryVal, { fontWeight: '800', color: '#10b981' }]} allowFontScaling={false}>${totalCharge.toFixed(2)}</Text>
                 </View>
@@ -658,17 +509,17 @@ export const RentScreen = () => {
 
               <View style={styles.secureTextRow}>
                 <Ionicons name="shield-checkmark" size={14} color="#10b981" style={{ marginRight: 6 }} />
-                <Text style={styles.secureText} allowFontScaling={false}>256-BIT SSL SECURED TRANSACTION</Text>
+                <Text style={styles.secureText} allowFontScaling={false}>VERIFIED ONLINE GATEWAY CHECKOUT</Text>
               </View>
 
               <View style={styles.modalButtons}>
-                <TouchableOpacity style={[styles.modalBtn, styles.cancelBtn]} onPress={() => setIsPayModalOpen(false)} disabled={submittingPay}>
+                <TouchableOpacity style={[styles.modalBtn, styles.cancelBtn]} onPress={() => setIsPayModalOpen(false)}>
                   <Text style={styles.cancelBtnText} allowFontScaling={false}>Cancel</Text>
                 </TouchableOpacity>
 
-                <TouchableOpacity style={[styles.modalBtn, styles.saveBtn, submittingPay && { opacity: 0.5 }]} onPress={handleSubmitPayment} disabled={submittingPay}>
+                <TouchableOpacity style={[styles.modalBtn, styles.saveBtn, amountNum <= 0 && { opacity: 0.5 }]} onPress={handleProceedToGateway} disabled={amountNum <= 0}>
                   <Text style={styles.saveBtnText} allowFontScaling={false}>
-                    {submittingPay ? 'Processing...' : 'Pay Rent'}
+                    Choose Gateway & Pay
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -676,6 +527,22 @@ export const RentScreen = () => {
           </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
+
+      <TenantPaymentGatewayModal
+        visible={gatewayModalVisible}
+        onClose={() => setGatewayModalVisible(false)}
+        amount={totalCharge}
+        propertyId={tenantContext.propertyId}
+        propertyName={tenantContext.propertyName}
+        unitNumber={tenantContext.unitNumber}
+        tenantName={user?.name}
+        tenantEmail={user?.email}
+        tenantPhone={user?.phone}
+        onPaymentSuccess={() => {
+          setGatewayModalVisible(false);
+          fetchLiveFinancials();
+        }}
+      />
 
       <View style={{ height: 60 }} />
     </ScrollView>
