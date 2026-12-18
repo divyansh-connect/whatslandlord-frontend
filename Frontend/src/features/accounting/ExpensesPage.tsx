@@ -14,6 +14,7 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { CurrencyInput } from '../../components/Phase4Components';
 import { Plus, Check, X, Loader2, Building, Home, User, Sparkles, TrendingUp, DollarSign, Trash2 } from 'lucide-react';
 import { ColumnDef } from '@tanstack/react-table';
+import { getActiveAccountingEntities } from '../../utils/format';
 
 export const ExpensesPage: React.FC = () => {
   const { t } = useTranslation();
@@ -46,6 +47,18 @@ export const ExpensesPage: React.FC = () => {
   const { data: owners = [] } = useQuery({ queryKey: ['owners'], queryFn: () => api.owner.getAll() });
   const { data: users = [] } = useQuery({ queryKey: ['users-list'], queryFn: () => api.users.getAll() });
 
+  const {
+    activeProperties,
+    activePropertyIds,
+    activeUnits,
+    activeTenants,
+    activeOwners,
+    activeStaff,
+  } = React.useMemo(
+    () => getActiveAccountingEntities({ properties, units, tenants, owners, users }),
+    [properties, units, tenants, owners, users]
+  );
+
   const aiFinancialInsights = React.useMemo(() => {
     const totalExpenses = (expenses || []).reduce((sum: number, e: any) => sum + (e.amount || 0), 0);
     const maintenanceExpenses = (expenses || [])
@@ -71,14 +84,14 @@ export const ExpensesPage: React.FC = () => {
   // Auto-select property effect for Owner
   useEffect(() => {
     if (uiPayeeType === 'Owner' && selectedOwnerId) {
-      const owned = properties.filter((p) => p.ownerId === selectedOwnerId);
+      const owned = activeProperties.filter((p) => p.ownerId === selectedOwnerId);
       if (owned.length === 1) {
         setPropertyId(owned[0].id);
       } else {
         setPropertyId('');
       }
     }
-  }, [selectedOwnerId, uiPayeeType, properties]);
+  }, [selectedOwnerId, uiPayeeType, activeProperties]);
 
   const handleCombinedPayeeChange = (value: string) => {
     setSelectedCombinedPayeeId(value);
@@ -115,23 +128,22 @@ export const ExpensesPage: React.FC = () => {
           resolvedPayeeName = vendor ? vendor.name : 'Vendor';
           payeeId = selectedVendorId;
         } else {
-          const staff = users.find((u) => u.id === selectedMaintenanceId);
+          const staff = activeStaff.find((u) => u.id === selectedMaintenanceId);
           resolvedPayeeName = staff ? staff.name : 'Maintenance Staff';
           payeeId = selectedMaintenanceId;
         }
       } else if (uiPayeeType === 'Tenant') {
-        const tenant = tenants.find((t) => t.id === selectedTenantId);
-        resolvedPayeeName = tenant ? `${tenant.firstName} ${tenant.lastName} (Tenant)` : 'Tenant';
+        const tenant = activeTenants.find((t) => t.id === selectedTenantId);
+        if (!tenant) throw new Error('Selected tenant or their property is no longer active.');
+        resolvedPayeeName = `${tenant.firstName} ${tenant.lastName} (Tenant)`.trim();
         payeeId = selectedTenantId;
 
-        resolvedPropertyId = tenant ? tenant.propertyId || '' : '';
-        resolvedUnitId = tenant ? tenant.unitId || '' : '';
-        if (tenant && tenant.unitId) {
-          const matchingUnit = units.find((u) => u.id === tenant.unitId);
-          resolvedBuildingId = matchingUnit ? matchingUnit.buildingId || '' : '';
-        }
+        resolvedUnitId = tenant.unitId || '';
+        const matchingUnit = activeUnits.find((u) => u.id === resolvedUnitId);
+        resolvedPropertyId = tenant.propertyId || matchingUnit?.propertyId || '';
+        resolvedBuildingId = matchingUnit ? matchingUnit.buildingId || '' : '';
       } else if (uiPayeeType === 'Owner') {
-        const owner = owners.find((o) => o.id === selectedOwnerId);
+        const owner = activeOwners.find((o) => o.id === selectedOwnerId);
         resolvedPayeeName = owner ? `${owner.firstName} ${owner.lastName} (Owner)` : 'Owner';
         payeeId = selectedOwnerId;
 
@@ -140,7 +152,11 @@ export const ExpensesPage: React.FC = () => {
         resolvedUnitId = '';
       }
 
-      const prop = properties.find((p) => p.id === resolvedPropertyId);
+      if (!resolvedPropertyId || !activePropertyIds.has(resolvedPropertyId)) {
+        throw new Error('Selected property is deleted or inactive.');
+      }
+
+      const prop = activeProperties.find((p) => p.id === resolvedPropertyId);
 
       return api.expenses.create({
         vendorName: resolvedPayeeName,
@@ -395,12 +411,9 @@ export const ExpensesPage: React.FC = () => {
                 <label className="text-xs font-bold text-muted-foreground uppercase">Payee (Staff)</label>
                 <Select value={selectedCombinedPayeeId} onChange={(e) => handleCombinedPayeeChange(e.target.value)}>
                   <option value="">Select Payee...</option>
-                  {users
-                    .filter((u) => u.role === 'Maintenance Staff' || u.role === 'Maintenance')
-                    .map((u) => (
-                      <option key={u.id} value={`staff-${u.id}`}>{u.name}</option>
-                    ))
-                  }
+                  {activeStaff.map((u) => (
+                    <option key={u.id} value={`staff-${u.id}`}>{u.name}</option>
+                  ))}
                 </Select>
               </div>
 
@@ -414,7 +427,7 @@ export const ExpensesPage: React.FC = () => {
                   setUnitId('');
                 }}>
                   <option value="">Select Property...</option>
-                  {properties.map((p) => (
+                  {activeProperties.map((p) => (
                     <option key={p.id} value={p.id}>{p.name}</option>
                   ))}
                 </Select>
@@ -424,7 +437,7 @@ export const ExpensesPage: React.FC = () => {
                 <label className="text-xs font-bold text-muted-foreground uppercase">Rentable Unit</label>
                 <Select value={unitId} onChange={(e) => setUnitId(e.target.value)} disabled={!propertyId}>
                   <option value="">Select Unit...</option>
-                  {units.filter((u) => u.propertyId === propertyId || (buildingId && u.buildingId === buildingId)).map((u) => (
+                  {activeUnits.filter((u) => u.propertyId === propertyId || (buildingId && u.buildingId === buildingId)).map((u) => (
                     <option key={u.id} value={u.id}>Unit {u.unitNumber} - {u.status}</option>
                   ))}
                 </Select>
@@ -438,16 +451,16 @@ export const ExpensesPage: React.FC = () => {
                 <label className="text-xs font-bold text-muted-foreground uppercase">Resident / Tenant Payee</label>
                 <Select value={selectedTenantId} onChange={(e) => setSelectedTenantId(e.target.value)}>
                   <option value="">Select Tenant...</option>
-                  {tenants.filter((t: any) => t.unitId).map((t) => (
+                  {activeTenants.map((t) => (
                     <option key={t.id} value={t.id}>{t.firstName} {t.lastName}</option>
                   ))}
                 </Select>
               </div>
 
               {selectedTenantId && (() => {
-                const tenant = tenants.find((t) => t.id === selectedTenantId);
-                const tenantProp = properties.find((p) => p.id === tenant?.propertyId);
-                const tenantUnit = units.find((u) => u.id === tenant?.unitId);
+                const tenant = activeTenants.find((t) => t.id === selectedTenantId);
+                const tenantProp = activeProperties.find((p) => p.id === tenant?.propertyId);
+                const tenantUnit = activeUnits.find((u) => u.id === tenant?.unitId);
                 const tenantBldg = buildings.find((b) => b.id === tenantUnit?.buildingId);
 
                 return (
@@ -481,14 +494,14 @@ export const ExpensesPage: React.FC = () => {
                 <label className="text-xs font-bold text-muted-foreground uppercase">Property Owner Payee</label>
                 <Select value={selectedOwnerId} onChange={(e) => setSelectedOwnerId(e.target.value)}>
                   <option value="">Select Owner...</option>
-                  {owners.map((o) => (
+                  {activeOwners.map((o) => (
                     <option key={o.id} value={o.id}>{o.firstName} {o.lastName}</option>
                   ))}
                 </Select>
               </div>
 
               {selectedOwnerId && (() => {
-                const ownedProperties = properties.filter((p) => p.ownerId === selectedOwnerId);
+                const ownedProperties = activeProperties.filter((p) => p.ownerId === selectedOwnerId);
 
                 return (
                   <div className="space-y-4">
@@ -505,7 +518,7 @@ export const ExpensesPage: React.FC = () => {
                     )}
 
                     {propertyId && (() => {
-                      const resolvedProp = properties.find((p) => p.id === propertyId);
+                      const resolvedProp = activeProperties.find((p) => p.id === propertyId);
                       return (
                         <div className="p-4 bg-secondary/20 border border-border/40 rounded-2xl space-y-3">
                           <h4 className="text-[10px] font-extrabold uppercase text-muted-foreground tracking-wider flex items-center gap-1.5">

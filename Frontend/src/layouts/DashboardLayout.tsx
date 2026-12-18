@@ -793,9 +793,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                             !n.read && 'bg-primary/5 border-primary/20'
                           )}
                         >
-                          <div className="flex items-start justify-between">
+                          <div className="flex items-start justify-between gap-2">
                             <span className="font-semibold text-xs">{n.title}</span>
-                            <span className="text-[10px] text-muted-foreground">{n.time}</span>
+                            <span className="text-[10px] text-muted-foreground shrink-0 whitespace-nowrap">{n.time}</span>
                           </div>
                           <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
                             {n.message}

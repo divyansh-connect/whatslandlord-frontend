@@ -1,6 +1,7 @@
 import { mockApi } from './mockApi';
 import { apiClient } from './client';
 import { getStoredUserString } from '../store/useStore';
+import { formatNotificationDateTime } from '../utils/format';
 
 const getActiveCompanyId = (): string | null => {
   try {
@@ -3282,7 +3283,7 @@ export const api = {
         type: n.type || 'info',
         role: n.role || (params?.role || 'Property Manager'),
         read: Boolean(n.read),
-        time: n.createdAt ? new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : (n.time || n.timestamp || 'Recent'),
+        time: n.createdAt ? formatNotificationDateTime(n.createdAt) : (n.time || n.timestamp || 'Recent'),
       }));
     },
     markAsRead: async (id: string) => {
@@ -3978,9 +3979,19 @@ export const api = {
             }
           }
         }
-        return [...localNotices, ...serverList];
+        return [...localNotices, ...serverList].map((n: any) => ({
+          ...n,
+          timestamp: n.createdAt
+            ? formatNotificationDateTime(n.createdAt)
+            : (n.timestamp || n.date || 'Recent'),
+        }));
       } catch {
-        return serverList;
+        return serverList.map((n: any) => ({
+          ...n,
+          timestamp: n.createdAt
+            ? formatNotificationDateTime(n.createdAt)
+            : (n.timestamp || n.date || 'Recent'),
+        }));
       }
     },
     markRead: async (id: string) => {
