@@ -1,813 +1,516 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   StyleSheet,
   Text,
   View,
   ScrollView,
   TouchableOpacity,
-  Modal,
-  TextInput,
-  Alert,
   RefreshControl,
-  Animated,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { AppActivityIndicator as ActivityIndicator } from '../components/AppActivityIndicator';
 import apiClient from '../api/client';
-import { useAuthStore, useThemeStore } from '../store/useStore';
+import { useAuthStore } from '../store/useStore';
 import { useThemeColors } from '../theme';
-import { Ionicons } from '@expo/vector-icons';
 
-// Animated Touchable Wrapper Component
-const AnimatedTouchable = ({ children, onPress, style, disabled }) => {
-  const scaleValue = useRef(new Animated.Value(1)).current;
+const PLAN_COLORS = ['#2563eb', '#10b981', '#8b5cf6', '#f59e0b', '#06b6d4'];
 
-  const handlePressIn = () => {
-    Animated.spring(scaleValue, {
-      toValue: 0.96,
-      useNativeDriver: true,
-      speed: 20,
-      bounciness: 6,
-    }).start();
-  };
-
-  const handlePressOut = () => {
-    Animated.spring(scaleValue, {
-      toValue: 1,
-      useNativeDriver: true,
-      speed: 20,
-      bounciness: 6,
-    }).start();
-  };
-
-  return (
-    <TouchableOpacity
-      activeOpacity={0.8}
-      onPressIn={handlePressIn}
-      onPressOut={handlePressOut}
-      onPress={onPress}
-      disabled={disabled}
-    >
-      <Animated.View style={[style, { transform: [{ scale: scaleValue }] }]}>
-        {children}
-      </Animated.View>
-    </TouchableOpacity>
-  );
+const formatSignedBadge = (val, suffix = '') => {
+  const s = String(val ?? 0).trim();
+  const base = s.startsWith('+') || s.startsWith('-') ? s : `+${s}`;
+  return suffix ? `${base} ${suffix}` : base;
 };
 
-export const AdminDashboard = ({ onNavigate, onOpenMenu }) => {
+const formatPercentBadge = (val) => {
+  const s = String(val ?? '0%').trim();
+  return s.endsWith('%') ? s : `${s}%`;
+};
+
+export const AdminDashboard = ({ onNavigate }) => {
   const { logout, refreshAccessToken } = useAuthStore();
-  const { language } = useThemeStore();
   const { colors, isDarkMode } = useThemeColors();
   const styles = getStyles(colors, isDarkMode);
-  const es = language === 'es';
 
-  // States
+  const [stats, setStats] = useState(null);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [stats, setStats] = useState({
-    activeCompanies: 0,
-    activeUsers: 0,
-    mrrRevenue: 0,
-    activeSubscriptions: 0,
-    storageUsed: '0.0 GB',
-  });
-  const [companies, setCompanies] = useState([]);
-  const [inviteModalVisible, setInviteModalVisible] = useState(false);
 
-  // Invite Form States
-  const [companyName, setCompanyName] = useState('');
-  const [legalName, setLegalName] = useState('');
-  const [companyCode, setCompanyCode] = useState('');
-  const [contactName, setContactName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [phone, setPhone] = useState('');
-  const [selectedPlan, setSelectedPlan] = useState('Pro Plan');
-  const [planDropdownOpen, setPlanDropdownOpen] = useState(false);
-  
-  const [submitting, setSubmitting] = useState(false);
-
-  const loadData = async () => {
+  const fetchDashboardData = useCallback(async (isRefresh = false) => {
     try {
-      setLoading(true);
-      const [statsRes, companiesRes, propsRes] = await Promise.all([
-        apiClient.get('/superadmin/stats', logout, refreshAccessToken).catch(() => null),
-        apiClient.get('/superadmin/companies', logout, refreshAccessToken).catch(() => apiClient.get('/companies', logout, refreshAccessToken).catch(() => null)),
-        apiClient.get('/properties', logout, refreshAccessToken).catch(() => null),
+      if (isRefresh) setRefreshing(true);
+      else setLoading(true);
+
+      const [statsRes, notifRes] = await Promise.all([
+        apiClient.get('/superadmin/stats', logout, refreshAccessToken),
+        apiClient.get('/notifications', logout, refreshAccessToken).catch(() => null),
       ]);
 
-      const companiesList = companiesRes?.data || (Array.isArray(companiesRes) ? companiesRes : []);
-      const propsList = propsRes?.data || (Array.isArray(propsRes) ? propsRes : []);
+      const statsData = statsRes?.data || statsRes || {};
+      setStats(statsData);
 
-      if (statsRes && statsRes.data) {
-        setStats({
-          activeCompanies: statsRes.data.activeCompanies !== undefined ? statsRes.data.activeCompanies : (statsRes.data.totalCompanies !== undefined ? statsRes.data.totalCompanies : companiesList.length),
-          activeUsers: statsRes.data.totalUsers !== undefined ? statsRes.data.totalUsers : (statsRes.data.activeUsers !== undefined ? statsRes.data.activeUsers : 0),
-          mrrRevenue: statsRes.data.totalArr !== undefined ? statsRes.data.totalArr : (statsRes.data.mrrRevenue !== undefined ? statsRes.data.mrrRevenue : 0),
-          activeSubscriptions: statsRes.data.activeSubscriptions !== undefined ? statsRes.data.activeSubscriptions : (statsRes.data.activeCompanies !== undefined ? statsRes.data.activeCompanies : companiesList.length),
-          storageUsed: statsRes.data.storageUsed || '0.0 GB',
-        });
-      } else {
-        setStats({
-          activeCompanies: companiesList.length,
-          activeUsers: 0,
-          mrrRevenue: 0,
-          activeSubscriptions: companiesList.length,
-          storageUsed: '0.0 GB',
-        });
-      }
-
-      setCompanies(companiesList);
+      const notifList = Array.isArray(notifRes)
+        ? notifRes
+        : Array.isArray(notifRes?.data)
+        ? notifRes.data
+        : Array.isArray(notifRes?.notifications)
+        ? notifRes.notifications
+        : [];
+      const unread = notifRes?.unreadCount !== undefined
+        ? Number(notifRes.unreadCount) || 0
+        : notifList.filter((n) => !n.isRead && !n.read).length;
+      setUnreadCount(unread);
     } catch (e) {
-      console.log('Error fetching superadmin dashboard data:', e.message);
+      console.log('AdminDashboard fetch error:', e.message);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [logout, refreshAccessToken]);
 
   useEffect(() => {
-    loadData();
-  }, []);
+    fetchDashboardData();
+  }, [fetchDashboardData]);
 
-  const handleRegisterCompany = async () => {
-    if (submitting) return;
-    if (!companyName || !email || !contactName) {
-      Alert.alert('Error', 'Please fill in Company Name, Primary Contact and Email.');
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const code = companyCode || companyName.substring(0, 4).toUpperCase();
-      const payload = {
-        name: companyName,
-        legalName: legalName || companyName,
-        code,
-        contactName,
-        email,
-        password: password || 'admin123',
-        phone: phone || '555-0100',
-        planName: selectedPlan,
-      };
+  const revenueSeries = Array.isArray(stats?.revenueSeries) ? stats.revenueSeries : [];
+  const maxRevenue = Math.max(...revenueSeries.map((r) => Number(r.revenue) || 0), 1);
+  const planDistribution = Array.isArray(stats?.planDistribution) ? stats.planDistribution : [];
+  const totalPlanOrgs = planDistribution.reduce((sum, item) => sum + (Number(item.value) || 0), 0);
+  const mrrValue = Number(stats?.totalArr ?? stats?.mrrRevenue ?? 0);
 
-      await apiClient.post('/superadmin/companies', payload, logout, refreshAccessToken);
-      Alert.alert('Success', `Registered new company "${companyName}" successfully.`);
-      setInviteModalVisible(false);
-      
-      // Reset form
-      setCompanyName('');
-      setLegalName('');
-      setCompanyCode('');
-      setContactName('');
-      setEmail('');
-      setPassword('');
-      setPhone('');
-      setSelectedPlan('Pro Plan');
-      
-      loadData();
-    } catch (e) {
-      Alert.alert('Error', e.message || 'Failed to register company.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleUpdateStatus = async (companyId, currentStatus) => {
-    const nextStatus = currentStatus === 'Active' ? 'Suspended' : 'Active';
-    Alert.alert(
-      'Confirm Status Change',
-      `Are you sure you want to change company status to ${nextStatus}?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Confirm',
-          onPress: async () => {
-            try {
-              await apiClient.put(`/superadmin/companies/${companyId}`, { status: nextStatus }, logout, refreshAccessToken);
-              Alert.alert('Success', `Company status updated to ${nextStatus}`);
-              loadData();
-            } catch (error) {
-              Alert.alert('Error', 'Could not update company status.');
-            }
-          },
-        },
-      ]
-    );
-  };
-
-  const handleDeleteCompany = async (companyId, compName) => {
-    Alert.alert(
-      'Delete Company',
-      `Are you sure you want to permanently delete "${compName}"? This action cannot be undone.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await apiClient.delete(`/superadmin/companies/${companyId}`, logout, refreshAccessToken);
-              Alert.alert('Success', 'Company deleted successfully.');
-              loadData();
-            } catch (error) {
-              Alert.alert('Error', 'Could not delete company.');
-            }
-          },
-        },
-      ]
-    );
-  };
-
-  if (loading && !refreshing) {
+  if (loading && !stats) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#38bdf8" />
-        <Text style={styles.loadingText} allowFontScaling={false}>{es ? 'Cargando Panel de Super Admin...' : 'Loading Super Admin SaaS Portal...'}</Text>
+        <ActivityIndicator size="large" color="#2563eb" />
+        <Text style={styles.loadingText} allowFontScaling={false}>
+          Loading SaaS Control Panel...
+        </Text>
       </View>
     );
   }
-
-  // Plan progress counts calculation
-  const totalCompCount = companies.length || 1;
-  const proCount = companies.filter(c => (c.planName || '').toLowerCase().includes('pro')).length || 1;
-  const enterpriseCount = companies.filter(c => (c.planName || '').toLowerCase().includes('enter')).length || 0;
-  const starterCount = companies.filter(c => (c.planName || '').toLowerCase().includes('start') || (c.planName || '').toLowerCase().includes('basic')).length || 0;
 
   return (
     <ScrollView
       style={styles.container}
       contentContainerStyle={styles.scrollContent}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={loadData} tintColor="#38bdf8" />}
+      showsVerticalScrollIndicator={false}
+      refreshControl={
+        <RefreshControl refreshing={refreshing} onRefresh={() => fetchDashboardData(true)} tintColor="#2563eb" />
+      }
     >
-      {/* Super Admin Header */}
+      {/* Top Bar */}
       <View style={styles.header}>
-        <View style={styles.titleRow}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
-            {onOpenMenu && (
-              <TouchableOpacity
-                style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 10,
-                  borderWidth: 1,
-                  borderColor: colors.cardBorder,
-                  backgroundColor: isDarkMode ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginRight: 10,
-                }}
-                onPress={onOpenMenu}
-                activeOpacity={0.7}
-                accessibilityLabel="Open Navigation Menu"
-              >
-                <Ionicons name="menu-outline" size={24} color={colors.textPrimary} />
-              </TouchableOpacity>
-            )}
-            <Text style={[styles.title, { flex: 1 }]} numberOfLines={1} allowFontScaling={false}>
-              {es ? 'Panel de Control' : 'SaaS Control Panel'}
+        <View style={styles.headerLeft}>
+          <View style={styles.titleBlock}>
+            <Text style={styles.title} numberOfLines={1} allowFontScaling={false}>
+              SaaS Control Panel
+            </Text>
+            <Text style={styles.subtitle} numberOfLines={1} allowFontScaling={false}>
+              Global system administration &amp; stats
             </Text>
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <TouchableOpacity style={styles.syncBtn} onPress={loadData}>
-              <Ionicons name="refresh-outline" size={14} color={colors.textSecondary} />
-              <Text style={styles.syncText} allowFontScaling={false}>{es ? 'Sincronizar' : 'Sync Metrics'}</Text>
-            </TouchableOpacity>
+        </View>
 
-            <TouchableOpacity style={styles.bellBtn} onPress={() => onNavigate && onNavigate('notifications')}>
-              <Ionicons name="notifications-outline" size={24} color={colors.textSecondary} />
+        <View style={styles.headerRight}>
+          <TouchableOpacity
+            style={styles.syncBtn}
+            onPress={() => fetchDashboardData(true)}
+            disabled={refreshing}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="refresh" size={14} color={colors.textPrimary} />
+            <Text style={styles.syncBtnText} allowFontScaling={false}>
+              {refreshing ? 'Syncing' : 'Sync'}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.bellBtn}
+            onPress={() => onNavigate && onNavigate('notifications')}
+            activeOpacity={0.75}
+          >
+            <Ionicons name="notifications-outline" size={21} color={colors.textPrimary} />
+            {unreadCount > 0 && (
               <View style={styles.bellBadge}>
-                <Text style={styles.bellBadgeText} allowFontScaling={false}>3</Text>
+                <Text style={styles.bellBadgeText} allowFontScaling={false}>
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </Text>
               </View>
-            </TouchableOpacity>
-          </View>
+            )}
+          </TouchableOpacity>
         </View>
       </View>
 
-      {/* SaaS STATS GRID matching Web App layout */}
-      <View style={styles.kpiGrid}>
-        <View style={styles.kpiCard}>
-          <View style={styles.kpiHeaderRow}>
-            <Text style={styles.kpiLabel} allowFontScaling={false}>{es ? 'EMPRESAS ACTIVAS' : 'ACTIVE COMPANIES'}</Text>
-            <View style={[styles.iconCircle, { backgroundColor: 'rgba(56, 189, 248, 0.12)' }]}>
-              <Ionicons name="business-outline" size={14} color="#38bdf8" />
+      {/* 4 KPI Cards matching Web 1-to-1 */}
+      <View style={styles.kpiRow}>
+        <TouchableOpacity
+          style={styles.kpiCard}
+          onPress={() => onNavigate && onNavigate('companies')}
+          activeOpacity={0.85}
+        >
+          <View style={styles.kpiHeader}>
+            <Text style={styles.kpiLabel} allowFontScaling={false}>
+              ACTIVE COMPANIES
+            </Text>
+            <View style={[styles.kpiIconBox, { backgroundColor: 'rgba(37, 99, 235, 0.12)' }]}>
+              <Ionicons name="business-outline" size={16} color="#2563eb" />
             </View>
           </View>
-          <Text style={styles.kpiVal} allowFontScaling={false}>{stats.activeCompanies}</Text>
-          <View style={styles.kpiFooterRow}>
-            <View style={styles.badgeGreen}>
-              <Text style={styles.badgeGreenText} allowFontScaling={false}>+12 {es ? 'nuevas' : 'new'}</Text>
-            </View>
-            <Text style={styles.kpiSubText} allowFontScaling={false}>{es ? 'este mes' : 'this month'}</Text>
-          </View>
-        </View>
-
-        <View style={styles.kpiCard}>
-          <View style={styles.kpiHeaderRow}>
-            <Text style={styles.kpiLabel} allowFontScaling={false}>{es ? 'USUARIOS ACTIVOS' : 'ACTIVE USERS'}</Text>
-            <View style={[styles.iconCircle, { backgroundColor: 'rgba(16, 185, 129, 0.12)' }]}>
-              <Ionicons name="people-outline" size={14} color="#10b981" />
-            </View>
-          </View>
-          <Text style={styles.kpiVal} allowFontScaling={false}>{stats.activeUsers}</Text>
-          <View style={styles.kpiFooterRow}>
-            <View style={styles.badgeGreen}>
-              <Text style={styles.badgeGreenText} allowFontScaling={false}>+142 {es ? 'nuevos' : 'new'}</Text>
-            </View>
-            <Text style={styles.kpiSubText} allowFontScaling={false}>{es ? 'registros semanales' : 'weekly signups'}</Text>
-          </View>
-        </View>
-      </View>
-
-      <View style={styles.kpiGrid}>
-        <View style={styles.kpiCard}>
-          <View style={styles.kpiHeaderRow}>
-            <Text style={styles.kpiLabel} allowFontScaling={false}>{es ? 'MRR (INGRESOS)' : 'MRR (REVENUE)'}</Text>
-            <View style={[styles.iconCircle, { backgroundColor: 'rgba(129, 140, 248, 0.12)' }]}>
-              <Ionicons name="card-outline" size={14} color="#818cf8" />
-            </View>
-          </View>
-          <Text style={styles.kpiVal} allowFontScaling={false}>
-            ${stats.mrrRevenue.toLocaleString()}
+          <Text style={[styles.kpiValue, { color: '#2563eb' }]} allowFontScaling={false}>
+            {stats?.activeCompanies ?? 0}
           </Text>
-          <View style={styles.kpiFooterRow}>
-            <View style={styles.badgeGreen}>
-              <Text style={styles.badgeGreenText} allowFontScaling={false}>+8.4%</Text>
+          <View style={styles.kpiFooter}>
+            <View style={styles.greenPill}>
+              <Text style={styles.greenPillText} allowFontScaling={false}>
+                {formatSignedBadge(stats?.newCompaniesThisMonth ?? 0, 'new')}
+              </Text>
             </View>
-            <Text style={styles.kpiSubText} allowFontScaling={false}>{es ? 'crecimiento m/m' : 'm/m growth'}</Text>
+            <Text style={styles.kpiSub} allowFontScaling={false}>
+              this month
+            </Text>
           </View>
-        </View>
+        </TouchableOpacity>
 
         <View style={styles.kpiCard}>
-          <View style={styles.kpiHeaderRow}>
-            <Text style={styles.kpiLabel} allowFontScaling={false}>{es ? 'SUSCRIPCIONES ACTIVAS' : 'ACTIVE SUBSCRIPTIONS'}</Text>
-            <View style={[styles.iconCircle, { backgroundColor: 'rgba(250, 204, 21, 0.12)' }]}>
-              <Ionicons name="bar-chart-outline" size={14} color="#facc15" />
+          <View style={styles.kpiHeader}>
+            <Text style={styles.kpiLabel} allowFontScaling={false}>
+              ACTIVE USERS
+            </Text>
+            <View style={[styles.kpiIconBox, { backgroundColor: 'rgba(16, 185, 129, 0.12)' }]}>
+              <Ionicons name="people-outline" size={16} color="#10b981" />
             </View>
           </View>
-          <Text style={styles.kpiVal} allowFontScaling={false}>{stats.activeSubscriptions}</Text>
-          <View style={styles.kpiFooterRow}>
-            <View style={styles.badgeGreen}>
-              <Text style={styles.badgeGreenText} allowFontScaling={false}>98.5%</Text>
+          <Text style={styles.kpiValue} allowFontScaling={false}>
+            {stats?.activeUsers ?? 0}
+          </Text>
+          <View style={styles.kpiFooter}>
+            <View style={styles.greenPill}>
+              <Text style={styles.greenPillText} allowFontScaling={false}>
+                {formatSignedBadge(stats?.newUsersThisWeek ?? 0, 'new')}
+              </Text>
             </View>
-            <Text style={styles.kpiSubText} allowFontScaling={false}>{es ? 'retención' : 'retention'}</Text>
           </View>
+          <Text style={styles.usersBreakdown} numberOfLines={2} allowFontScaling={false}>
+            Team: {stats?.activeTeamUsers ?? 0} · Tenants: {stats?.activeTenants ?? 0} · Owners: {stats?.activeOwners ?? 0}
+          </Text>
         </View>
       </View>
 
-      {/* MRR Growth Chart Card */}
-      <View style={styles.chartCard}>
-        <Text style={styles.chartTitle} allowFontScaling={false}>{es ? 'Crecimiento de Ingresos Recurrentes (MRR)' : 'Monthly Recurring Revenue (MRR) Growth'}</Text>
-        <Text style={styles.chartSubtitle} allowFontScaling={false}>{es ? 'Comparación ciclo anterior vs métricas ARR actuales' : 'Comparison of previous cycle vs current ARR metrics'}</Text>
-        
-        <View style={styles.legendRow}>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: '#3b82f6' }]} />
-            <Text style={styles.legendText} allowFontScaling={false}>
-              Prev Month (${Math.round(stats.mrrRevenue * 0.8).toLocaleString()})
+      <View style={styles.kpiRow}>
+        <TouchableOpacity
+          style={styles.kpiCard}
+          onPress={() => onNavigate && onNavigate('platform-payments')}
+          activeOpacity={0.85}
+        >
+          <View style={styles.kpiHeader}>
+            <Text style={styles.kpiLabel} allowFontScaling={false}>
+              MRR (REVENUE)
+            </Text>
+            <View style={[styles.kpiIconBox, { backgroundColor: 'rgba(99, 102, 241, 0.12)' }]}>
+              <Ionicons name="card-outline" size={16} color="#6366f1" />
+            </View>
+          </View>
+          <Text style={styles.kpiValue} allowFontScaling={false}>
+            ${mrrValue.toLocaleString()}
+          </Text>
+          <View style={styles.kpiFooter}>
+            <View style={styles.greenPill}>
+              <Text style={styles.greenPillText} allowFontScaling={false}>
+                {formatPercentBadge(stats?.monthlyGrowth ?? '0%')}
+              </Text>
+            </View>
+            <Text style={styles.kpiSub} allowFontScaling={false}>
+              m/m growth
             </Text>
           </View>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: '#10b981' }]} />
-            <Text style={styles.legendText} allowFontScaling={false}>
-              Current Month (${stats.mrrRevenue.toLocaleString()})
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.kpiCard}
+          onPress={() => onNavigate && onNavigate('subscriptions')}
+          activeOpacity={0.85}
+        >
+          <View style={styles.kpiHeader}>
+            <Text style={styles.kpiLabel} allowFontScaling={false}>
+              ACTIVE SUBSCRIPTIONS
+            </Text>
+            <View style={[styles.kpiIconBox, { backgroundColor: 'rgba(245, 158, 11, 0.12)' }]}>
+              <Ionicons name="stats-chart-outline" size={16} color="#f59e0b" />
+            </View>
+          </View>
+          <Text style={styles.kpiValue} allowFontScaling={false}>
+            {stats?.activeSubscriptions ?? 0}
+          </Text>
+          <View style={styles.kpiFooter}>
+            <View style={styles.greenPill}>
+              <Text style={styles.greenPillText} allowFontScaling={false}>
+                {formatPercentBadge(stats?.retentionRate ?? '100%')}
+              </Text>
+            </View>
+            <Text style={styles.kpiSub} allowFontScaling={false}>
+              active rate
             </Text>
           </View>
-        </View>
-
-        <View style={styles.graphContainer}>
-          <View style={styles.yAxis}>
-            <Text style={styles.yAxisText} allowFontScaling={false}>{stats.mrrRevenue > 0 ? `$${Math.round((stats.mrrRevenue > 0 ? stats.mrrRevenue : 800)/1000)}k` : '800'}</Text>
-            <Text style={styles.yAxisText} allowFontScaling={false}>{stats.mrrRevenue > 0 ? `$${Math.round((stats.mrrRevenue > 0 ? stats.mrrRevenue : 800)*0.75/1000)}k` : '600'}</Text>
-            <Text style={styles.yAxisText} allowFontScaling={false}>{stats.mrrRevenue > 0 ? `$${Math.round((stats.mrrRevenue > 0 ? stats.mrrRevenue : 800)*0.5/1000)}k` : '400'}</Text>
-            <Text style={styles.yAxisText} allowFontScaling={false}>{stats.mrrRevenue > 0 ? `$${Math.round((stats.mrrRevenue > 0 ? stats.mrrRevenue : 800)*0.25/1000)}k` : '200'}</Text>
-            <Text style={styles.yAxisText} allowFontScaling={false}>0</Text>
-          </View>
-          <View style={styles.graphArea}>
-            <View style={styles.gridLine} />
-            <View style={styles.gridLine} />
-            <View style={styles.gridLine} />
-            <View style={styles.gridLine} />
-
-            {/* Comparative Bars Container */}
-            <View style={styles.barsContainer}>
-              <View style={styles.barCol}>
-                <View style={[styles.graphBar, { height: `${stats.mrrRevenue > 0 ? 80 : 0}%`, backgroundColor: '#3b82f6' }]} />
-                <Text style={styles.barLabel} allowFontScaling={false}>Prev</Text>
-              </View>
-              <View style={styles.barCol}>
-                <View style={[styles.graphBar, { height: `${stats.mrrRevenue > 0 ? 100 : 0}%`, backgroundColor: '#10b981' }]} />
-                <Text style={styles.barLabel} allowFontScaling={false}>Current</Text>
-              </View>
-            </View>
-          </View>
-        </View>
-      </View>
-
-      {/* Subscription Plan Distribution Card */}
-      <View style={styles.chartCard}>
-        <Text style={styles.chartTitle} allowFontScaling={false}>{es ? 'Distribución de Planes de Suscripción' : 'Subscription Plan Distribution'}</Text>
-        <Text style={styles.chartSubtitle} allowFontScaling={false}>{es ? 'Desglose de empresas activas por nivel SaaS' : 'Breakdown of active companies by SaaS tier'}</Text>
-
-        <View style={styles.planProgressContainer}>
-          <View style={styles.planProgressItem}>
-            <View style={styles.planProgressTextRow}>
-              <Text style={styles.planProgressLabel} allowFontScaling={false}>Pro Plan</Text>
-              <Text style={styles.planProgressVal} allowFontScaling={false}>{proCount} Org ({Math.round(proCount/totalCompCount*100)}%)</Text>
-            </View>
-            <View style={styles.progressBarBg}>
-              <View style={[styles.progressBarFill, { width: `${Math.round(proCount/totalCompCount*100)}%`, backgroundColor: '#38bdf8' }]} />
-            </View>
-          </View>
-
-          <View style={styles.planProgressItem}>
-            <View style={styles.planProgressTextRow}>
-              <Text style={styles.planProgressLabel} allowFontScaling={false}>Enterprise Plan</Text>
-              <Text style={styles.planProgressVal} allowFontScaling={false}>{enterpriseCount} Org ({Math.round(enterpriseCount/totalCompCount*100)}%)</Text>
-            </View>
-            <View style={styles.progressBarBg}>
-              <View style={[styles.progressBarFill, { width: `${Math.round(enterpriseCount/totalCompCount*100)}%`, backgroundColor: '#10b981' }]} />
-            </View>
-          </View>
-
-          <View style={styles.planProgressItem}>
-            <View style={styles.planProgressTextRow}>
-              <Text style={styles.planProgressLabel} allowFontScaling={false}>Starter / Basic Plan</Text>
-              <Text style={styles.planProgressVal} allowFontScaling={false}>{starterCount} Org ({Math.round(starterCount/totalCompCount*100)}%)</Text>
-            </View>
-            <View style={styles.progressBarBg}>
-              <View style={[styles.progressBarFill, { width: `${Math.round(starterCount/totalCompCount*100)}%`, backgroundColor: '#a855f7' }]} />
-            </View>
-          </View>
-        </View>
-      </View>
-
-      {/* Companies Directory */}
-      <View style={styles.sectionHeader}>
-        <View>
-          <Text style={styles.sectionTitle} allowFontScaling={false}>Companies Directory</Text>
-          <Text style={styles.sectionSubtitle} allowFontScaling={false}>Manage SaaS client companies details</Text>
-        </View>
-        <TouchableOpacity style={styles.addBtn} onPress={() => setInviteModalVisible(true)}>
-          <Text style={styles.addBtnText} allowFontScaling={false}>+ Add Company</Text>
         </TouchableOpacity>
       </View>
 
-      {companies.map((c, idx) => (
-        <View key={c.id || `comp-${idx}`} style={styles.companyCard}>
-          <View style={styles.cardHeader}>
-            <View style={styles.nameContainer}>
-              <Text style={styles.compName} allowFontScaling={false}>{c.name || c.email}</Text>
-              <Text style={styles.compCode} allowFontScaling={false}>{c.code || 'CODE'}</Text>
-            </View>
-            <TouchableOpacity 
-              style={[styles.statusBadge, c.status === 'Active' ? styles.statusActive : styles.statusSuspended]}
-              onPress={() => handleUpdateStatus(c.id, c.status)}
-            >
-              <Text style={[styles.statusText, c.status === 'Active' ? styles.statusActiveText : styles.statusSuspendedText]} allowFontScaling={false}>
-                {c.status || 'Active'}
-              </Text>
-            </TouchableOpacity>
-          </View>
+      {/* Monthly Recurring Revenue (MRR) Growth - Live 6-month series */}
+      <View style={styles.sectionCard}>
+        <Text style={styles.sectionTitle} allowFontScaling={false}>
+          Monthly Recurring Revenue (MRR) Growth
+        </Text>
+        <Text style={styles.sectionSubtitle} allowFontScaling={false}>
+          Last 6 months collected subscription revenue
+        </Text>
 
-          <View style={styles.divider} />
-
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel} allowFontScaling={false}>Primary Contact</Text>
-            <Text style={styles.detailValue} allowFontScaling={false}>{c.contactName || 'Sarah Davis'}</Text>
-          </View>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel} allowFontScaling={false}>Email Address</Text>
-            <Text style={styles.detailValue} allowFontScaling={false}>{c.email}</Text>
-          </View>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel} allowFontScaling={false}>Phone Number</Text>
-            <Text style={styles.detailValue} allowFontScaling={false}>{c.phone || '555-0100'}</Text>
-          </View>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel} allowFontScaling={false}>Plan & Cycle</Text>
-            <Text style={[styles.detailValue, { color: '#38bdf8', fontWeight: '800' }]} allowFontScaling={false}>
-              {c.planName || 'Pro Plan'}
+        {revenueSeries.length === 0 ? (
+          <View style={styles.emptyChartBox}>
+            <Text style={styles.emptyChartText} allowFontScaling={false}>
+              No revenue series data available yet.
             </Text>
           </View>
-
-          <View style={styles.cardFooterActions}>
-            <TouchableOpacity 
-              style={styles.actionBtnSecondary} 
-              onPress={() => {
-                setSelectedPlan(c.planName || 'Pro Plan');
-                Alert.alert(
-                  'Change Subscription Plan',
-                  'Select plan to assign to this company:',
-                  [
-                    { text: 'Basic Plan', onPress: () => apiClient.put(`/superadmin/companies/${c.id}`, { planName: 'Basic Plan' }, logout, refreshAccessToken).then(() => loadData()) },
-                    { text: 'Pro Plan', onPress: () => apiClient.put(`/superadmin/companies/${c.id}`, { planName: 'Pro Plan' }, logout, refreshAccessToken).then(() => loadData()) },
-                    { text: 'Enterprise Plan', onPress: () => apiClient.put(`/superadmin/companies/${c.id}`, { planName: 'Enterprise Plan' }, logout, refreshAccessToken).then(() => loadData()) },
-                    { text: 'Cancel', style: 'cancel' }
-                  ]
+        ) : (
+          <View style={styles.chartWrapper}>
+            <View style={styles.chartBarsArea}>
+              {revenueSeries.map((point, idx) => {
+                const rev = Number(point.revenue) || 0;
+                const heightPct = maxRevenue > 0 ? Math.max((rev / maxRevenue) * 100, rev > 0 ? 10 : 3) : 3;
+                const isLast = idx === revenueSeries.length - 1;
+                return (
+                  <View key={point.name || idx} style={styles.barColumn}>
+                    <Text style={styles.barValueText} allowFontScaling={false}>
+                      ${rev}
+                    </Text>
+                    <View style={styles.barTrack}>
+                      <View
+                        style={[
+                          styles.barFill,
+                          {
+                            height: `${heightPct}%`,
+                            backgroundColor: isLast ? '#2563eb' : '#60a5fa',
+                          },
+                        ]}
+                      />
+                    </View>
+                    <Text style={styles.barMonthText} allowFontScaling={false}>
+                      {point.name}
+                    </Text>
+                  </View>
                 );
-              }}
-            >
-              <Ionicons name="create-outline" size={14} color="#38bdf8" />
-              <Text style={styles.actionBtnTextSecondary} allowFontScaling={false}>Edit Plan</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.actionBtnDanger} onPress={() => handleDeleteCompany(c.id, c.name)}>
-              <Ionicons name="trash-outline" size={14} color="#ef4444" />
-              <Text style={styles.actionBtnTextDanger} allowFontScaling={false}>Delete</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      ))}
-
-      {/* Register Company Modal */}
-      <Modal visible={inviteModalVisible} animationType="slide" transparent>
-        <View style={styles.modalBg}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle} allowFontScaling={false}>Create New Company</Text>
-              <TouchableOpacity onPress={() => setInviteModalVisible(false)}>
-                <Ionicons name="close" size={20} color={colors.textPrimary} />
-              </TouchableOpacity>
-            </View>
-            <Text style={styles.modalSubtitle} allowFontScaling={false}>Register a new subscriber tenant onto the SaaS platform.</Text>
-
-            <ScrollView style={{ maxHeight: 400 }}>
-              <Text style={styles.inputLabel} allowFontScaling={false}>COMPANY NAME</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Apex Property Management"
-                placeholderTextColor="#64748b"
-                value={companyName}
-                onChangeText={setCompanyName}
-              />
-
-              <Text style={styles.inputLabel} allowFontScaling={false}>BUSINESS NAME (LEGAL)</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Apex PM LLC"
-                placeholderTextColor="#64748b"
-                value={legalName}
-                onChangeText={setLegalName}
-              />
-
-              <Text style={styles.inputLabel} allowFontScaling={false}>COMPANY CODE</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="APEX"
-                placeholderTextColor="#64748b"
-                autoCapitalize="characters"
-                value={companyCode}
-                onChangeText={setCompanyCode}
-              />
-
-              <Text style={styles.inputLabel} allowFontScaling={false}>PRIMARY CONTACT PERSON</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Sarah Davis"
-                placeholderTextColor="#64748b"
-                value={contactName}
-                onChangeText={setContactName}
-              />
-
-              <Text style={styles.inputLabel} allowFontScaling={false}>EMAIL ADDRESS</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="staff@gmail.com"
-                placeholderTextColor="#64748b"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                value={email}
-                onChangeText={setEmail}
-              />
-
-              <Text style={styles.inputLabel} allowFontScaling={false}>PASSWORD</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="••••••••"
-                placeholderTextColor="#64748b"
-                secureTextEntry
-                value={password}
-                onChangeText={setPassword}
-              />
-
-              <Text style={styles.inputLabel} allowFontScaling={false}>PHONE NUMBER</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="555-0199"
-                placeholderTextColor="#64748b"
-                value={phone}
-                onChangeText={setPhone}
-              />
-
-              <Text style={styles.inputLabel} allowFontScaling={false}>SUBSCRIPTION PLAN</Text>
-              <TouchableOpacity style={styles.pickerSelector} onPress={() => setPlanDropdownOpen(true)}>
-                <Text style={styles.pickerSelectorText} allowFontScaling={false}>{selectedPlan}</Text>
-                <Ionicons name="chevron-down" size={16} color={colors.textPrimary} />
-              </TouchableOpacity>
-            </ScrollView>
-
-            <View style={styles.modalButtons}>
-              <TouchableOpacity style={[styles.modalButton, styles.cancelBtn]} onPress={() => setInviteModalVisible(false)}>
-                <Text style={styles.cancelBtnText} allowFontScaling={false}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.modalButton, styles.submitBtn]} onPress={handleRegisterCompany} disabled={submitting}>
-                <Text style={styles.submitBtnText} allowFontScaling={false}>
-                  {submitting ? 'Creating...' : 'Create Company'}
-                </Text>
-              </TouchableOpacity>
+              })}
             </View>
           </View>
-        </View>
+        )}
+      </View>
 
-        {/* Plan Select Dropdown Modal */}
-        <Modal visible={planDropdownOpen} transparent animationType="fade">
-          <View style={styles.modalBg}>
-            <View style={styles.pickerModalContent}>
-              <Text style={styles.pickerModalTitle} allowFontScaling={false}>Select Subscription Plan</Text>
-              {['Basic Plan', 'Pro Plan', 'Enterprise Plan'].map((p) => (
-                <TouchableOpacity
-                  key={p}
-                  style={styles.pickerOptionRow}
-                  onPress={() => {
-                    setSelectedPlan(p);
-                    setPlanDropdownOpen(false);
-                  }}
-                >
-                  <Text style={styles.pickerOptionText} allowFontScaling={false}>{p}</Text>
-                </TouchableOpacity>
-              ))}
-              <TouchableOpacity style={styles.closePickerBtn} onPress={() => setPlanDropdownOpen(false)}>
-                <Text style={styles.closePickerBtnText} allowFontScaling={false}>Close</Text>
-              </TouchableOpacity>
-            </View>
+      {/* Subscription Plan Distribution - Live DB breakdown */}
+      <View style={styles.sectionCard}>
+        <Text style={styles.sectionTitle} allowFontScaling={false}>
+          Subscription Plan Distribution
+        </Text>
+        <Text style={styles.sectionSubtitle} allowFontScaling={false}>
+          Live breakdown of companies by billing plan
+        </Text>
+
+        {planDistribution.length === 0 ? (
+          <View style={styles.emptyChartBox}>
+            <Text style={styles.emptyChartText} allowFontScaling={false}>
+              No active plan distribution data.
+            </Text>
           </View>
-        </Modal>
-      </Modal>
+        ) : (
+          <View style={styles.distList}>
+            {planDistribution.map((item, idx) => {
+              const count = Number(item.value) || 0;
+              const pct = totalPlanOrgs > 0 ? Math.round((count / totalPlanOrgs) * 100) : 0;
+              const dotColor = PLAN_COLORS[idx % PLAN_COLORS.length];
+              return (
+                <View key={item.name || idx} style={styles.distRow}>
+                  <View style={styles.distLabelRow}>
+                    <View style={styles.distLeft}>
+                      <View style={[styles.distDot, { backgroundColor: dotColor }]} />
+                      <Text style={styles.distName} allowFontScaling={false}>
+                        {item.name}
+                      </Text>
+                    </View>
+                    <Text style={styles.distCount} allowFontScaling={false}>
+                      {count} ({pct}%)
+                    </Text>
+                  </View>
+                  <View style={styles.progressTrack}>
+                    <View
+                      style={[
+                        styles.progressFill,
+                        { width: `${Math.max(pct, count > 0 ? 4 : 0)}%`, backgroundColor: dotColor },
+                      ]}
+                    />
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        )}
+      </View>
     </ScrollView>
   );
 };
 
-const getStyles = (colors, isDarkMode) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  scrollContent: { padding: 16, paddingBottom: 60, width: '100%', maxWidth: 1024, alignSelf: 'center' },
-  center: { flex: 1, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' },
-  loadingText: { color: colors.textSecondary, marginTop: 8 },
+const getStyles = (colors, isDarkMode) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    scrollContent: { padding: 16, paddingBottom: 48 },
+    center: { flex: 1, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' },
+    loadingText: { color: colors.textSecondary, marginTop: 10, fontSize: 13, fontWeight: '600' },
 
-  header: { marginBottom: 18, paddingTop: 6 },
-  breadcrumb: { color: '#38bdf8', fontSize: 11, fontWeight: '700', marginBottom: 4 },
-  titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  title: { fontSize: 20, fontWeight: '800', color: colors.textPrimary, flex: 1 },
-  subtitle: { fontSize: 11.5, color: colors.textSecondary, marginTop: 4, lineHeight: 16 },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 16,
+      gap: 10,
+    },
+    headerLeft: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+    titleBlock: { flex: 1 },
+    title: { fontSize: 20, fontWeight: '800', color: colors.textPrimary },
+    subtitle: { fontSize: 11.5, color: colors.textSecondary, marginTop: 1 },
+    headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    syncBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.cardBorder,
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+      borderRadius: 9,
+    },
+    syncBtnText: { fontSize: 12, fontWeight: '700', color: colors.textPrimary },
+    bellBtn: {
+      width: 38,
+      height: 38,
+      borderRadius: 10,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.cardBorder,
+      justifyContent: 'center',
+      alignItems: 'center',
+      position: 'relative',
+    },
+    bellBadge: {
+      position: 'absolute',
+      top: -4,
+      right: -4,
+      minWidth: 17,
+      height: 17,
+      borderRadius: 9,
+      backgroundColor: '#ef4444',
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingHorizontal: 4,
+    },
+    bellBadgeText: { color: '#ffffff', fontSize: 10, fontWeight: '800' },
 
-  syncBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, borderWidth: 1, borderColor: colors.cardBorder },
-  syncText: { color: colors.textSecondary, fontSize: 11, fontWeight: '700', marginLeft: 4 },
+    kpiRow: { flexDirection: 'row', gap: 10, marginBottom: 10 },
+    kpiCard: {
+      flex: 1,
+      backgroundColor: colors.surface,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.cardBorder,
+      padding: 13,
+    },
+    kpiHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 8,
+    },
+    kpiLabel: {
+      flex: 1,
+      fontSize: 10,
+      fontWeight: '800',
+      color: colors.textSecondary,
+      letterSpacing: 0.4,
+    },
+    kpiIconBox: {
+      width: 30,
+      height: 30,
+      borderRadius: 8,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    kpiValue: {
+      fontSize: 22,
+      fontWeight: '800',
+      color: colors.textPrimary,
+      marginBottom: 8,
+    },
+    kpiFooter: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+    greenPill: {
+      backgroundColor: isDarkMode ? 'rgba(16, 185, 129, 0.16)' : '#ecfdf5',
+      paddingHorizontal: 7,
+      paddingVertical: 2,
+      borderRadius: 6,
+    },
+    greenPillText: { color: '#10b981', fontSize: 11, fontWeight: '700' },
+    kpiSub: { fontSize: 11, color: colors.textSecondary, fontWeight: '500' },
+    usersBreakdown: {
+      fontSize: 10.5,
+      color: colors.textSecondary,
+      marginTop: 6,
+      lineHeight: 15,
+    },
 
-  kpiGrid: { flexDirection: 'row', gap: 10, marginBottom: 10 },
-  kpiCard: {
-    flex: 1,
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-  },
-  kpiHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  kpiLabel: { fontSize: 9.5, color: colors.textSecondary, fontWeight: '800', letterSpacing: 0.5 },
-  iconCircle: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  kpiVal: { fontSize: 20, fontWeight: '900', color: colors.textPrimary, marginVertical: 6 },
-  kpiFooterRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  badgeGreen: { backgroundColor: 'rgba(74, 222, 128, 0.15)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  badgeGreenText: { color: '#4ade80', fontSize: 9.5, fontWeight: '800' },
-  kpiSubText: { fontSize: 10, color: colors.textSecondary },
+    sectionCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.cardBorder,
+      padding: 15,
+      marginTop: 4,
+      marginBottom: 12,
+    },
+    sectionTitle: { fontSize: 15, fontWeight: '800', color: colors.textPrimary },
+    sectionSubtitle: { fontSize: 11.5, color: colors.textSecondary, marginTop: 2, marginBottom: 14 },
 
-  // Charts
-  chartCard: { backgroundColor: colors.surface, borderRadius: 14, padding: 16, marginBottom: 14, borderWidth: 1, borderColor: colors.cardBorder },
-  chartTitle: { fontSize: 14.5, fontWeight: '800', color: colors.textPrimary },
-  chartSubtitle: { fontSize: 11, color: colors.textSecondary, marginTop: 2, marginBottom: 12 },
-  legendRow: { flexDirection: 'row', gap: 14, marginBottom: 12 },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  legendDot: { width: 8, height: 8, borderRadius: 4 },
-  legendText: { fontSize: 10.5, color: colors.textSecondary, fontWeight: '600' },
+    chartWrapper: { paddingTop: 6 },
+    chartBarsArea: {
+      flexDirection: 'row',
+      alignItems: 'flex-end',
+      justifyContent: 'space-between',
+      height: 150,
+      gap: 8,
+    },
+    barColumn: { flex: 1, alignItems: 'center', height: '100%', justifyContent: 'flex-end' },
+    barValueText: { fontSize: 10, fontWeight: '700', color: colors.textSecondary, marginBottom: 4 },
+    barTrack: {
+      width: '68%',
+      flex: 1,
+      maxHeight: 105,
+      backgroundColor: isDarkMode ? 'rgba(51, 65, 85, 0.4)' : '#f1f5f9',
+      borderRadius: 6,
+      justifyContent: 'flex-end',
+      overflow: 'hidden',
+    },
+    barFill: { width: '100%', borderRadius: 6 },
+    barMonthText: { fontSize: 11, fontWeight: '700', color: colors.textSecondary, marginTop: 6 },
 
-  graphContainer: { height: 120, flexDirection: 'row', alignItems: 'flex-end', paddingTop: 10 },
-  yAxis: { width: 40, justifyContent: 'space-between', height: '100%', paddingBottom: 6 },
-  yAxisText: { color: colors.textMuted, fontSize: 9.5, fontWeight: '700' },
-  graphArea: { flex: 1, height: '100%', justifyContent: 'space-between', position: 'relative', borderLeftWidth: 1, borderBottomWidth: 1, borderColor: colors.divider, paddingLeft: 4 },
-  gridLine: { height: 1, backgroundColor: colors.divider, width: '100%' },
-  barsContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'flex-end',
-    width: '100%',
-    height: '100%',
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-  },
-  barCol: {
-    alignItems: 'center',
-    width: '40%',
-    height: '100%',
-    justifyContent: 'flex-end',
-  },
-  graphBar: {
-    width: 26,
-    borderRadius: 4,
-    opacity: 0.85,
-  },
-  barLabel: {
-    color: colors.textSecondary,
-    fontSize: 9,
-    fontWeight: '700',
-    marginTop: 4,
-  },
+    emptyChartBox: { paddingVertical: 20, alignItems: 'center' },
+    emptyChartText: { fontSize: 12.5, color: colors.textMuted },
 
-  planProgressContainer: { gap: 12 },
-  planProgressItem: {},
-  planProgressTextRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
-  planProgressLabel: { fontSize: 11.5, fontWeight: '700', color: colors.textPrimary },
-  planProgressVal: { fontSize: 11.5, color: colors.textSecondary },
-  progressBarBg: { height: 8, backgroundColor: colors.inputBackground, borderRadius: 4, overflow: 'hidden' },
-  progressBarFill: { height: '100%', borderRadius: 4 },
-
-  // Section Headers
-  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 18, marginBottom: 12 },
-  sectionTitle: { fontSize: 16, fontWeight: '800', color: colors.textPrimary },
-  sectionSubtitle: { fontSize: 11.5, color: colors.textSecondary, marginTop: 2 },
-  addBtn: { backgroundColor: '#38bdf8', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
-  addBtnText: { color: '#0f172a', fontSize: 12, fontWeight: '800' },
-
-  // Company list cards
-  companyCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-  },
-  nameContainer: { flex: 1, marginRight: 8 },
-  compName: { fontSize: 14.5, fontWeight: '800', color: colors.textPrimary },
-  compCode: { fontSize: 10, fontWeight: '800', color: '#38bdf8', marginTop: 2, letterSpacing: 0.5 },
-  statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1 },
-  statusText: { fontSize: 10.5, fontWeight: '800' },
-  statusActive: { backgroundColor: 'rgba(34, 197, 94, 0.15)', borderColor: 'rgba(34, 197, 94, 0.3)' },
-  statusActiveText: { color: '#4ade80' },
-  statusSuspended: { backgroundColor: 'rgba(239, 68, 68, 0.15)', borderColor: 'rgba(239, 68, 68, 0.3)' },
-  statusSuspendedText: { color: '#f87171' },
-  divider: { height: 1, backgroundColor: colors.divider, marginVertical: 10 },
-  detailRow: { flexDirection: 'row', justifyContent: 'space-between', marginVertical: 3 },
-  detailLabel: { fontSize: 12, color: colors.textSecondary },
-  detailValue: { fontSize: 12, color: colors.textPrimary, fontWeight: '600' },
-  cardFooterActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.divider },
-  actionBtnSecondary: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.buttonSecondary, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6 },
-  actionBtnTextSecondary: { color: '#38bdf8', fontSize: 11, fontWeight: '700' },
-  actionBtnDanger: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(239, 68, 68, 0.12)', paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6 },
-  actionBtnTextDanger: { color: '#f87171', fontSize: 11, fontWeight: '700' },
-
-  // Modals
-  modalBg: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.8)', justifyContent: 'center', alignItems: 'center', padding: 20 },
-  modalCard: { backgroundColor: colors.surface, borderRadius: 16, padding: 20, width: '100%', maxWidth: 580, alignSelf: 'center', maxHeight: '85%', borderWidth: 1, borderColor: colors.cardBorder },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-  modalTitle: { fontSize: 16.5, fontWeight: '800', color: colors.textPrimary },
-  modalSubtitle: { fontSize: 12, color: colors.textSecondary, marginBottom: 14 },
-  inputLabel: { fontSize: 9.5, fontWeight: '800', color: colors.textMuted, letterSpacing: 0.8, marginTop: 10, marginBottom: 6 },
-  input: { backgroundColor: colors.inputBackground, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, color: colors.textPrimary, fontSize: 13, marginBottom: 4 },
-  pickerSelector: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: colors.inputBackground, borderRadius: 10, padding: 10, borderWidth: 1, borderColor: colors.inputBorder, marginBottom: 4 },
-  pickerSelectorText: { color: colors.textPrimary, fontSize: 13, fontWeight: '700' },
-  modalButtons: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 16, borderTopWidth: 1, borderTopColor: colors.divider, paddingTop: 14 },
-  modalButton: { flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: 'center' },
-  cancelBtn: { backgroundColor: colors.buttonSecondary, marginRight: 8 },
-  cancelBtnText: { color: colors.textSecondary, fontWeight: '850', fontSize: 12.5 },
-  submitBtn: { backgroundColor: '#38bdf8' },
-  submitBtnText: { color: '#0f172a', fontWeight: '850', fontSize: 12.5 },
-
-  // Picker Dropdown Modal Options
-  pickerModalContent: { backgroundColor: colors.surface, borderRadius: 16, width: '90%', maxWidth: 440, alignSelf: 'center', padding: 16, borderWidth: 1, borderColor: colors.cardBorder },
-  pickerModalTitle: { fontSize: 14.5, fontWeight: '800', color: colors.textPrimary, marginBottom: 12, textAlign: 'center' },
-  pickerOptionRow: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.divider },
-  pickerOptionText: { color: colors.textSecondary, fontSize: 13.5, fontWeight: '700' },
-  closePickerBtn: { marginTop: 14, paddingVertical: 10, backgroundColor: '#ef4444', borderRadius: 10, alignItems: 'center' },
-  closePickerBtnText: { color: '#ffffff', fontSize: 13, fontWeight: '800' },
-  bellBtn: {
-    position: 'relative',
-    padding: 4,
-    marginLeft: 6,
-  },
-  bellBadge: {
-    position: 'absolute',
-    top: -2,
-    right: -2,
-    backgroundColor: '#ef4444',
-    borderRadius: 7,
-    width: 14,
-    height: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bellBadgeText: {
-    color: '#ffffff',
-    fontSize: 9,
-    fontWeight: '900',
-  },
-});
+    distList: { gap: 12 },
+    distRow: { gap: 6 },
+    distLabelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    distLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    distDot: { width: 9, height: 9, borderRadius: 5 },
+    distName: { fontSize: 13, fontWeight: '700', color: colors.textPrimary },
+    distCount: { fontSize: 12.5, fontWeight: '700', color: colors.textSecondary },
+    progressTrack: {
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: isDarkMode ? '#334155' : '#f1f5f9',
+      overflow: 'hidden',
+    },
+    progressFill: { height: '100%', borderRadius: 4 },
+  });

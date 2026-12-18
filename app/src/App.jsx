@@ -58,7 +58,7 @@ import { ManagerCommunicationScreen } from './screens/ManagerCommunicationScreen
 import { ManagerAccountingScreen } from './screens/ManagerAccountingScreen';
 import { ManagerRentPaymentsScreen } from './screens/ManagerRentPaymentsScreen';
 import { OwnersScreen } from './screens/OwnersScreen';
-import { WordPressInquiriesScreen } from './screens/WordPressInquiriesScreen';
+import { PlatformPaymentsScreen } from './screens/PlatformPaymentsScreen';
 import { PlatformSettingsScreen } from './screens/PlatformSettingsScreen';
 import { InspectionTemplatesScreen } from './screens/InspectionTemplatesScreen';
 import { RolesPermissionsScreen } from './screens/RolesPermissionsScreen';
@@ -390,8 +390,7 @@ export default function App() {
         { id: 'dashboard', label: language === 'es' ? 'Tablero' : 'Dashboard', icon: 'grid-outline', activeIcon: 'grid' },
         { id: 'companies', label: language === 'es' ? 'Empresas' : 'Companies', icon: 'business-outline', activeIcon: 'business' },
         { id: 'subscriptions', label: language === 'es' ? 'Suscripciones' : 'Subscriptions', icon: 'card-outline', activeIcon: 'card' },
-        { id: 'wordpress-inquiries', label: 'WP Leads', icon: 'chatbox-ellipses-outline', activeIcon: 'chatbox-ellipses' },
-        { id: 'platform-settings', label: language === 'es' ? 'Ajustes' : 'Settings', icon: 'settings-outline', activeIcon: 'settings' },
+        { id: 'platform-payments', label: language === 'es' ? 'Pagos' : 'Payments', icon: 'wallet-outline', activeIcon: 'wallet' },
         { id: 'profile', label: language === 'es' ? 'Perfil' : 'Profile', icon: 'person-outline', activeIcon: 'person' },
       ];
       break;
@@ -476,7 +475,7 @@ export default function App() {
   const renderDashboardByRole = () => {
     switch (role) {
       case 'Super Admin':
-        return <AdminDashboard onNavigate={(screenId) => handleNavigate(screenId)} onOpenMenu={() => setDrawerVisible(true)} />;
+        return <AdminDashboard onNavigate={(screenId) => handleNavigate(screenId)} />;
       case 'Co-Manager':
       case 'Property Manager':
         return <ManagerDashboard onNavigate={handleNavigate} onOpenMenu={() => setDrawerVisible(true)} />;
@@ -507,10 +506,10 @@ export default function App() {
         return renderDashboardByRole();
       case 'subscriptions':
         return <SubscriptionsScreen />;
+      case 'platform-payments':
+        return <PlatformPaymentsScreen />;
       case 'platform-users':
         return <PlatformUsersScreen />;
-      case 'wordpress-inquiries':
-        return <WordPressInquiriesScreen />;
       case 'platform-settings':
         return <PlatformSettingsScreen />;
       case 'inspection-templates':
@@ -828,17 +827,19 @@ export default function App() {
         </View>
       )}
 
-      {/* Navigation Drawer (DoorLoop Photo 3 Style) */}
-      <NavigationDrawer
-        visible={drawerVisible}
-        onClose={() => setDrawerVisible(false)}
-        activeScreen={activeTab}
-        activeTab={activeSubTab}
-        onSelectScreen={(screenId, subTab) => {
-          setDrawerVisible(false);
-          handleNavigate(screenId, subTab);
-        }}
-      />
+      {/* Navigation Drawer (DoorLoop Photo 3 Style) - not shown for Super Admin */}
+      {role !== 'Super Admin' && (
+        <NavigationDrawer
+          visible={drawerVisible}
+          onClose={() => setDrawerVisible(false)}
+          activeScreen={activeTab}
+          activeTab={activeSubTab}
+          onSelectScreen={(screenId, subTab) => {
+            setDrawerVisible(false);
+            handleNavigate(screenId, subTab);
+          }}
+        />
+      )}
 
       <SubscriptionGuardModal />
     </View>

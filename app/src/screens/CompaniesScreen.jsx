@@ -1,57 +1,37 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   StyleSheet,
   Text,
   View,
   ScrollView,
   TouchableOpacity,
-  ActivityIndicator,
-  Modal,
   TextInput,
+  Modal,
   Alert,
   RefreshControl,
-  Animated,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { AppActivityIndicator as ActivityIndicator } from '../components/AppActivityIndicator';
 import apiClient from '../api/client';
 import { useAuthStore } from '../store/useStore';
 import { useThemeColors } from '../theme';
-import { Ionicons } from '@expo/vector-icons';
 
-// Animated Touchable Wrapper Component
-const AnimatedTouchable = ({ children, onPress, style, disabled }) => {
-  const scaleValue = useRef(new Animated.Value(1)).current;
+const getPlanCycleLabel = (planType) => {
+  const t = String(planType || '').toUpperCase();
+  if (t === 'YEARLY') return 'Yearly Billing';
+  if (t === 'MONTHLY') return 'Monthly Billing';
+  return '14-Day Trial Billing';
+};
 
-  const handlePressIn = () => {
-    Animated.spring(scaleValue, {
-      toValue: 0.96,
-      useNativeDriver: true,
-      speed: 20,
-      bounciness: 6,
-    }).start();
-  };
-
-  const handlePressOut = () => {
-    Animated.spring(scaleValue, {
-      toValue: 1,
-      useNativeDriver: true,
-      speed: 20,
-      bounciness: 6,
-    }).start();
-  };
-
-  return (
-    <TouchableOpacity
-      activeOpacity={0.8}
-      onPressIn={handlePressIn}
-      onPressOut={handlePressOut}
-      onPress={onPress}
-      disabled={disabled}
-    >
-      <Animated.View style={[style, { transform: [{ scale: scaleValue }] }]}>
-        {children}
-      </Animated.View>
-    </TouchableOpacity>
-  );
+const formatPlanOptionLabel = (plan) => {
+  const price = Number(plan?.price || 0);
+  const name = plan?.name || 'Plan';
+  if (price === 0 || name.toLowerCase().includes('trial')) {
+    return `${name} ($0/mo)`;
+  }
+  return `${name} ($${price}/mo)`;
 };
 
 export const CompaniesScreen = () => {
@@ -59,134 +39,229 @@ export const CompaniesScreen = () => {
   const { colors, isDarkMode } = useThemeColors();
   const styles = getStyles(colors, isDarkMode);
 
-  // States
   const [companies, setCompanies] = useState([]);
-  const [filteredCompanies, setFilteredCompanies] = useState([]);
+  const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  
-  // Create Modal
-  const [createModalOpen, setCreateModalOpen] = useState(false);
-  const [companyName, setCompanyName] = useState('');
-  const [legalName, setLegalName] = useState('');
-  const [companyCode, setCompanyCode] = useState('');
-  const [contactName, setContactName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [phone, setPhone] = useState('');
-  const [selectedPlan, setSelectedPlan] = useState('Pro Plan');
-  const [planDropdownOpen, setPlanDropdownOpen] = useState(false);
-  
-  const [submitting, setSubmitting] = useState(false);
 
-  const fetchCompanies = async () => {
+  // Create Modal
+  const [createVisible, setCreateVisible] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [createPlanOpen, setCreatePlanOpen] = useState(false);
+  const [createForm, setCreateForm] = useState({
+    name: '',
+    code: '',
+    contactName: '',
+    email: '',
+    password: '',
+    phone: '',
+    planName: 'Free Trial',
+  });
+
+  // Edit Modal
+  const [editVisible, setEditVisible] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editPlanOpen, setEditPlanOpen] = useState(false);
+  const [editTargetId, setEditTargetId] = useState(null);
+  const [editEmail, setEditEmail] = useState('');
+  const [editForm, setEditForm] = useState({
+    name: '',
+    code: '',
+    contactName: '',
+    phone: '',
+    address: '',
+    planName: 'Free Trial',
+  });
+
+  // Details Modal
+  const [detailsVisible, setDetailsVisible] = useState(false);
+  const [detailsLoading, setDetailsLoading] = useState(false);
+  const [selectedDetails, setSelectedDetails] = useState(null);
+
+  const fetchData = useCallback(async (isRefresh = false) => {
     try {
-      setLoading(true);
-      const res = await apiClient.get('/superadmin/companies', logout, refreshAccessToken);
-      let list = [];
-      if (res) {
-        list = Array.isArray(res) ? res : (res.data || []);
+      if (isRefresh) setRefreshing(true);
+      else setLoading(true);
+
+      const [compRes, plansRes] = await Promise.all([
+        apiClient.get('/superadmin/companies', logout, refreshAccessToken),
+        apiClient
+          .get('/superadmin/plans', logout, refreshAccessToken)
+          .catch(() => apiClient.get('/auth/plans', logout, refreshAccessToken).catch(() => [])),
+      ]);
+
+      const compList = Array.isArray(compRes) ? compRes : Array.isArray(compRes?.data) ? compRes.data : [];
+      const planList = Array.isArray(plansRes) ? plansRes : Array.isArray(plansRes?.data) ? plansRes.data : [];
+
+      setCompanies(compList);
+      setPlans(planList);
+
+      if (planList.length > 0) {
+        const trialPlan = planList.find((p) => String(p.name || '').toLowerCase().includes('trial'));
+        const defaultName = (trialPlan || planList[0]).name;
+        setCreateForm((prev) => ({
+          ...prev,
+          planName: prev.planName && planList.some((p) => p.name === prev.planName) ? prev.planName : defaultName,
+        }));
       }
-      
-      if (list.length === 0) {
-        list = [
-          { id: '1', name: 'Apex Property Management', code: 'APEX', contactName: 'Sarah Davis', email: 'staff@gmail.com', planName: 'Pro Plan', status: 'Active', phone: '555-0199', createdAt: '2026-08-01' },
-          { id: '2', name: 'Metro Housing Solutions', code: 'METR', contactName: 'John Doe', email: 'john@metro.com', planName: 'Enterprise Plan', status: 'Active', phone: '555-0244', createdAt: '2026-08-01' },
-        ];
-      }
-      setCompanies(list);
-      applyFilter(list, searchQuery);
     } catch (e) {
-      console.log('Error fetching companies:', e.message);
+      console.log('CompaniesScreen fetch error:', e.message);
+      setCompanies([]);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [logout, refreshAccessToken]);
 
   useEffect(() => {
-    fetchCompanies();
-  }, []);
+    fetchData();
+  }, [fetchData]);
 
-  const applyFilter = (list, query) => {
-    if (!query.trim()) {
-      setFilteredCompanies(list);
-      return;
-    }
-    const q = query.toLowerCase();
-    const filtered = list.filter(
-      c =>
-        (c.name || '').toLowerCase().includes(q) ||
-        (c.email || '').toLowerCase().includes(q) ||
-        (c.code || '').toLowerCase().includes(q) ||
-        (c.contactName || '').toLowerCase().includes(q)
+  const filteredCompanies = companies.filter((c) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      String(c.name || '').toLowerCase().includes(q) ||
+      String(c.code || '').toLowerCase().includes(q) ||
+      String(c.contactName || '').toLowerCase().includes(q) ||
+      String(c.email || '').toLowerCase().includes(q) ||
+      String(c.planName || '').toLowerCase().includes(q)
     );
-    setFilteredCompanies(filtered);
-  };
+  });
 
-  useEffect(() => {
-    applyFilter(companies, searchQuery);
-  }, [searchQuery, companies]);
+  const openCreateModal = () => {
+    const trialPlan = plans.find((p) => String(p.name || '').toLowerCase().includes('trial'));
+    setCreateForm({
+      name: '',
+      code: '',
+      contactName: '',
+      email: '',
+      password: '',
+      phone: '',
+      planName: (trialPlan || plans[0])?.name || 'Free Trial',
+    });
+    setShowPassword(false);
+    setCreatePlanOpen(false);
+    setCreateVisible(true);
+  };
 
   const handleCreateCompany = async () => {
-    if (submitting) return;
-    if (!companyName || !email || !contactName) {
-      Alert.alert('Error', 'Please fill in Company Name, Primary Contact and Email.');
+    if (!createForm.name.trim() || !createForm.code.trim() || !createForm.email.trim() || !createForm.password) {
+      Alert.alert('Validation Error', 'Company Name, Code, Email Address, and Password are required.');
       return;
     }
-    setSubmitting(true);
-    try {
-      const code = companyCode || companyName.substring(0, 4).toUpperCase();
-      const payload = {
-        name: companyName,
-        legalName: legalName || companyName,
-        code,
-        contactName,
-        email,
-        password: password || 'admin123',
-        phone: phone || '555-0100',
-        planName: selectedPlan,
-      };
 
-      await apiClient.post('/superadmin/companies', payload, logout, refreshAccessToken);
-      Alert.alert('Success', `Company "${companyName}" created successfully.`);
-      setCreateModalOpen(false);
-      
-      // Reset form
-      setCompanyName('');
-      setLegalName('');
-      setCompanyCode('');
-      setContactName('');
-      setEmail('');
-      setPassword('');
-      setPhone('');
-      setSelectedPlan('Pro Plan');
-      
-      fetchCompanies();
+    try {
+      setCreating(true);
+      await apiClient.post(
+        '/superadmin/companies',
+        {
+          name: createForm.name.trim(),
+          code: createForm.code.trim().toUpperCase(),
+          contactName: createForm.contactName.trim(),
+          email: createForm.email.trim(),
+          password: createForm.password,
+          phone: createForm.phone.trim(),
+          planName: createForm.planName,
+        },
+        logout,
+        refreshAccessToken
+      );
+
+      setCreateVisible(false);
+      Alert.alert('Success', 'Company created successfully.');
+      fetchData(true);
     } catch (e) {
-      Alert.alert('Error', e.message || 'Failed to create company.');
+      Alert.alert('Create Failed', e.message || 'Could not create company.');
     } finally {
-      setSubmitting(false);
+      setCreating(false);
     }
   };
 
-  const handleUpdateStatus = async (companyId, currentStatus) => {
-    const nextStatus = currentStatus === 'Active' ? 'Suspended' : 'Active';
+  const handleOpenDetails = async (company) => {
+    setSelectedDetails(company);
+    setDetailsVisible(true);
+    try {
+      setDetailsLoading(true);
+      const res = await apiClient.get(`/superadmin/companies/${company.id}`, logout, refreshAccessToken);
+      const detail = res?.data || res;
+      if (detail) setSelectedDetails(detail);
+    } catch (e) {
+      console.log('Fetch company details error:', e.message);
+    } finally {
+      setDetailsLoading(false);
+    }
+  };
+
+  const handleOpenEdit = (company) => {
+    setEditTargetId(company.id);
+    setEditEmail(company.email || '');
+    setEditPlanOpen(false);
+    setEditForm({
+      name: company.name || '',
+      code: company.code || '',
+      contactName: company.contactName || '',
+      phone: company.phone || '',
+      address: company.address || '',
+      planName: company.planName || plans[0]?.name || 'Free Trial',
+    });
+    setEditVisible(true);
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editForm.name.trim() || !editForm.code.trim()) {
+      Alert.alert('Validation Error', 'Company Name and Code are required.');
+      return;
+    }
+    try {
+      setSavingEdit(true);
+      await apiClient.put(
+        `/superadmin/companies/${editTargetId}`,
+        {
+          name: editForm.name.trim(),
+          code: editForm.code.trim().toUpperCase(),
+          contactName: editForm.contactName.trim(),
+          phone: editForm.phone.trim(),
+          address: editForm.address.trim(),
+          planName: editForm.planName,
+        },
+        logout,
+        refreshAccessToken
+      );
+      setEditVisible(false);
+      Alert.alert('Updated', 'Company updated successfully.');
+      fetchData(true);
+    } catch (e) {
+      Alert.alert('Update Failed', e.message || 'Could not update company.');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleToggleStatus = (company) => {
+    const isSuspended = String(company.status || '').toLowerCase() === 'suspended';
+    const nextStatus = isSuspended ? 'Active' : 'Suspended';
     Alert.alert(
-      'Confirm Status Change',
-      `Are you sure you want to change company status to ${nextStatus}?`,
+      `${isSuspended ? 'Activate' : 'Suspend'} Company`,
+      `Are you sure you want to set ${company.name} to ${nextStatus}?`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Confirm',
+          text: isSuspended ? 'Activate' : 'Suspend',
+          style: isSuspended ? 'default' : 'destructive',
           onPress: async () => {
             try {
-              await apiClient.put(`/superadmin/companies/${companyId}`, { status: nextStatus }, logout, refreshAccessToken);
-              Alert.alert('Success', `Company status updated to ${nextStatus}`);
-              fetchCompanies();
-            } catch (error) {
-              Alert.alert('Error', 'Could not update company status.');
+              await apiClient.put(
+                `/superadmin/companies/${company.id}`,
+                { status: nextStatus },
+                logout,
+                refreshAccessToken
+              );
+              fetchData(true);
+            } catch (e) {
+              Alert.alert('Error', e.message || 'Failed to update status.');
             }
           },
         },
@@ -194,10 +269,10 @@ export const CompaniesScreen = () => {
     );
   };
 
-  const handleDeleteCompany = async (companyId, compName) => {
+  const handleDeleteCompany = (company) => {
     Alert.alert(
       'Delete Company',
-      `Are you sure you want to permanently delete "${compName}"? This action cannot be undone.`,
+      `Permanently delete ${company.name}? All company data and users will be removed.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -205,11 +280,10 @@ export const CompaniesScreen = () => {
           style: 'destructive',
           onPress: async () => {
             try {
-              await apiClient.delete(`/superadmin/companies/${companyId}`, logout, refreshAccessToken);
-              Alert.alert('Success', 'Company deleted successfully.');
-              fetchCompanies();
-            } catch (error) {
-              Alert.alert('Error', 'Could not delete company.');
+              await apiClient.delete(`/superadmin/companies/${company.id}`, logout, refreshAccessToken);
+              setCompanies((prev) => prev.filter((item) => item.id !== company.id));
+            } catch (e) {
+              Alert.alert('Delete Failed', e.message || 'Could not delete company.');
             }
           },
         },
@@ -217,340 +291,891 @@ export const CompaniesScreen = () => {
     );
   };
 
-  if (loading && !refreshing) {
+  const planOptions = plans.length > 0 ? plans : [{ id: 'trial', name: 'Free Trial', price: 0 }];
+
+  const renderPlanDropdown = (selectedPlanName, isOpen, setOpen, onSelect) => {
+    const matchedPlan =
+      planOptions.find((pl) => pl.name === selectedPlanName) ||
+      { name: selectedPlanName || 'Free Trial', price: 0 };
+
+    return (
+      <View style={styles.dropdownWrap}>
+        <TouchableOpacity
+          style={[styles.dropdownTrigger, isOpen && styles.dropdownTriggerActive]}
+          onPress={() => setOpen((prev) => !prev)}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.dropdownTriggerText} numberOfLines={1} allowFontScaling={false}>
+            {formatPlanOptionLabel(matchedPlan)}
+          </Text>
+          <Ionicons
+            name={isOpen ? 'chevron-up' : 'chevron-down'}
+            size={18}
+            color={colors.textSecondary}
+          />
+        </TouchableOpacity>
+
+        {isOpen && (
+          <View style={styles.dropdownMenu}>
+            {planOptions.map((pl, idx) => {
+              const selected = selectedPlanName === pl.name;
+              const isLast = idx === planOptions.length - 1;
+              return (
+                <TouchableOpacity
+                  key={pl.id || pl.name}
+                  style={[
+                    styles.dropdownOption,
+                    !isLast && styles.dropdownOptionBorder,
+                    selected && styles.dropdownOptionSelected,
+                  ]}
+                  onPress={() => {
+                    onSelect(pl.name);
+                    setOpen(false);
+                  }}
+                  activeOpacity={0.75}
+                >
+                  <Text
+                    style={[styles.dropdownOptionText, selected && styles.dropdownOptionTextSelected]}
+                    allowFontScaling={false}
+                  >
+                    {formatPlanOptionLabel(pl)}
+                  </Text>
+                  {selected && <Ionicons name="checkmark" size={16} color="#2563eb" />}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+      </View>
+    );
+  };
+
+  if (loading && companies.length === 0) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#38bdf8" />
-        <Text style={styles.loadingText} allowFontScaling={false}>Loading Companies Directory...</Text>
+        <ActivityIndicator size="large" color="#2563eb" />
+        <Text style={styles.loadingText} allowFontScaling={false}>
+          Loading Companies Directory...
+        </Text>
       </View>
     );
   }
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.scrollContent}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={fetchCompanies} tintColor="#38bdf8" />}
-    >
-      {/* Header */}
-      <View style={styles.header}>
-        <View style={styles.titleRow}>
-          <Text style={styles.title} allowFontScaling={false}>Companies Directory</Text>
-          <TouchableOpacity style={styles.createBtn} onPress={() => setCreateModalOpen(true)}>
-            <Text style={styles.createBtnText} allowFontScaling={false}>+ Add Company</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* Search Input */}
-      <View style={styles.searchContainer}>
-        <Ionicons name="search-outline" size={16} color={colors.textSecondary} style={{ marginRight: 8 }} />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search companies..."
-          placeholderTextColor="#94a3b8"
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-        />
-        {searchQuery.length > 0 && (
-          <TouchableOpacity onPress={() => setSearchQuery('')}>
-            <Ionicons name="close-circle" size={16} color={colors.textSecondary} />
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {/* Companies List Grid/Cards */}
-      {filteredCompanies.length === 0 ? (
-        <View style={styles.emptyStateCard}>
-          <Text style={styles.emptyStateText} allowFontScaling={false}>
-            No client companies found.
-          </Text>
-        </View>
-      ) : (
-        filteredCompanies.map((c) => (
-          <View key={c.id} style={styles.companyCard}>
-            <View style={styles.cardHeader}>
-              <View style={styles.nameContainer}>
-                <Text style={styles.compName} allowFontScaling={false}>{c.name || c.email}</Text>
-                <Text style={styles.compCode} allowFontScaling={false}>{c.code || 'CODE'}</Text>
-              </View>
-              <TouchableOpacity 
-                style={[styles.statusBadge, c.status === 'Active' ? styles.statusActive : styles.statusSuspended]}
-                onPress={() => handleUpdateStatus(c.id, c.status)}
-              >
-                <Text style={[styles.statusText, c.status === 'Active' ? styles.statusActiveText : styles.statusSuspendedText]} allowFontScaling={false}>
-                  {c.status || 'Active'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.divider} />
-
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel} allowFontScaling={false}>Primary Contact</Text>
-              <Text style={styles.detailValue} allowFontScaling={false}>{c.contactName || 'Sarah Davis'}</Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel} allowFontScaling={false}>Email Address</Text>
-              <Text style={styles.detailValue} allowFontScaling={false}>{c.email}</Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel} allowFontScaling={false}>Phone Number</Text>
-              <Text style={styles.detailValue} allowFontScaling={false}>{c.phone || '555-0100'}</Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel} allowFontScaling={false}>Plan & Cycle</Text>
-              <Text style={[styles.detailValue, { color: '#38bdf8', fontWeight: '800' }]} allowFontScaling={false}>
-                {c.planName || 'Pro Plan'}
-              </Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel} allowFontScaling={false}>Created Date</Text>
-              <Text style={styles.detailValue} allowFontScaling={false}>
-                {c.createdAt ? c.createdAt.split('T')[0] : '2026-08-01'}
-              </Text>
-            </View>
-
-            <View style={styles.cardFooterActions}>
-              <TouchableOpacity 
-                style={styles.actionBtnSecondary} 
-                onPress={() => {
-                  Alert.alert(
-                    'Change Subscription Plan',
-                    'Select plan to assign to this company:',
-                    [
-                      { text: 'Basic Plan', onPress: () => apiClient.put(`/superadmin/companies/${c.id}`, { planName: 'Basic Plan' }, logout, refreshAccessToken).then(() => fetchCompanies()) },
-                      { text: 'Pro Plan', onPress: () => apiClient.put(`/superadmin/companies/${c.id}`, { planName: 'Pro Plan' }, logout, refreshAccessToken).then(() => fetchCompanies()) },
-                      { text: 'Enterprise Plan', onPress: () => apiClient.put(`/superadmin/companies/${c.id}`, { planName: 'Enterprise Plan' }, logout, refreshAccessToken).then(() => fetchCompanies()) },
-                      { text: 'Cancel', style: 'cancel' }
-                    ]
-                  );
-                }}
-              >
-                <Ionicons name="create-outline" size={14} color="#38bdf8" />
-                <Text style={styles.actionBtnTextSecondary} allowFontScaling={false}>Edit Plan</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity style={styles.actionBtnDanger} onPress={() => handleDeleteCompany(c.id, c.name)}>
-                <Ionicons name="trash-outline" size={14} color="#ef4444" />
-                <Text style={styles.actionBtnTextDanger} allowFontScaling={false}>Delete</Text>
-              </TouchableOpacity>
-            </View>
+    <View style={styles.container}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={() => fetchData(true)} tintColor="#2563eb" />
+        }
+      >
+        {/* Header matching Web */}
+        <View style={styles.headerRow}>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <Text style={styles.title} allowFontScaling={false}>
+              Companies Directory
+            </Text>
+            <Text style={styles.subtitle} allowFontScaling={false}>
+              Manage SaaS client companies, config &amp; resource usage.
+            </Text>
           </View>
-        ))
-      )}
+          <TouchableOpacity style={styles.createBtn} onPress={openCreateModal} activeOpacity={0.85}>
+            <Ionicons name="add" size={16} color="#ffffff" />
+            <Text style={styles.createBtnText} allowFontScaling={false}>
+              Create
+            </Text>
+          </TouchableOpacity>
+        </View>
 
-      {/* Create Company Modal */}
-      <Modal visible={createModalOpen} animationType="slide" transparent>
-        <View style={styles.modalBg}>
+        {/* Search */}
+        <View style={styles.searchBar}>
+          <Ionicons name="search-outline" size={18} color={colors.textMuted} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search companies..."
+            placeholderTextColor={colors.placeholder}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            allowFontScaling={false}
+          />
+          {searchQuery.length > 0 && (
+            <TouchableOpacity onPress={() => setSearchQuery('')}>
+              <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {/* Companies List */}
+        {filteredCompanies.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Ionicons name="business-outline" size={34} color={colors.textMuted} />
+            <Text style={styles.emptyTitle} allowFontScaling={false}>
+              No companies found
+            </Text>
+            <Text style={styles.emptySubtitle} allowFontScaling={false}>
+              {searchQuery ? 'Try another search query.' : 'Tap + Create Company to onboard a new client.'}
+            </Text>
+          </View>
+        ) : (
+          filteredCompanies.map((company) => {
+            const isSuspended = String(company.status || '').toLowerCase() === 'suspended';
+            const planLabel = company.planName || '14-Day Free Trial';
+            const mainContactLine = [company.contactName, company.email].filter(Boolean).join(' · ') || '—';
+
+            return (
+              <View key={company.id} style={styles.card}>
+                <View style={styles.cardTop}>
+                  <View style={styles.cardTitleRow}>
+                    <Text style={styles.companyName} numberOfLines={1} allowFontScaling={false}>
+                      {company.name}
+                    </Text>
+                    <View style={styles.codeChip}>
+                      <Text style={styles.codeChipText} allowFontScaling={false}>
+                        {company.code}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.cardBadgesRight}>
+                    <View style={styles.planPill}>
+                      <Text style={styles.planPillText} numberOfLines={1} allowFontScaling={false}>
+                        {planLabel}
+                      </Text>
+                    </View>
+                    <View
+                      style={[
+                        styles.statusBadge,
+                        {
+                          backgroundColor: isSuspended
+                            ? 'rgba(239, 68, 68, 0.14)'
+                            : isDarkMode
+                            ? 'rgba(16, 185, 129, 0.18)'
+                            : '#ecfdf5',
+                          borderColor: isSuspended ? 'rgba(239, 68, 68, 0.35)' : 'rgba(16, 185, 129, 0.35)',
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[styles.statusBadgeText, { color: isSuspended ? '#ef4444' : '#10b981' }]}
+                        allowFontScaling={false}
+                      >
+                        {company.status || 'Active'}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+
+                <View style={styles.cardBottomRow}>
+                  <View style={styles.compactMetaCol}>
+                    <Text style={styles.compactMetaName} numberOfLines={1} allowFontScaling={false}>
+                      {company.contactName || '—'}
+                    </Text>
+                    <Text style={styles.compactMetaEmail} numberOfLines={1} allowFontScaling={false}>
+                      {company.email || '—'}
+                    </Text>
+                  </View>
+
+                  {/* 4 Web-style compact icon actions */}
+                  <View style={styles.actionsRow}>
+                    <TouchableOpacity
+                      style={styles.iconActionBtn}
+                      onPress={() => handleOpenDetails(company)}
+                      activeOpacity={0.75}
+                    >
+                      <Ionicons name="eye-outline" size={15} color={colors.textSecondary} />
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[styles.iconActionBtn, styles.actionBtnBlue]}
+                      onPress={() => handleOpenEdit(company)}
+                      activeOpacity={0.75}
+                    >
+                      <Ionicons name="create-outline" size={15} color="#2563eb" />
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[styles.iconActionBtn, isSuspended ? styles.actionBtnGreen : styles.actionBtnAmber]}
+                      onPress={() => handleToggleStatus(company)}
+                      activeOpacity={0.75}
+                    >
+                      <Ionicons
+                        name={isSuspended ? 'checkmark-circle-outline' : 'ban-outline'}
+                        size={15}
+                        color={isSuspended ? '#10b981' : '#d97706'}
+                      />
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[styles.iconActionBtn, styles.actionBtnRed]}
+                      onPress={() => handleDeleteCompany(company)}
+                      activeOpacity={0.75}
+                    >
+                      <Ionicons name="trash-outline" size={15} color="#ef4444" />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </View>
+            );
+          })
+        )}
+      </ScrollView>
+
+      {/* Create New Company Modal (1-to-1 with Web NewCompanyPage) */}
+      <Modal visible={createVisible} transparent animationType="fade" onRequestClose={() => setCreateVisible(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle} allowFontScaling={false}>Create New Company</Text>
-              <TouchableOpacity onPress={() => setCreateModalOpen(false)}>
-                <Ionicons name="close" size={20} color={colors.textPrimary} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.modalTitle} allowFontScaling={false}>
+                  Create New Company
+                </Text>
+                <Text style={styles.modalSubtitle} allowFontScaling={false}>
+                  Register a new subscriber tenant onto the SaaS platform.
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setCreateVisible(false)}>
+                <Ionicons name="close" size={22} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
-            <Text style={styles.modalSubtitle} allowFontScaling={false}>Register a new subscriber tenant onto the SaaS platform.</Text>
 
-            <ScrollView style={{ maxHeight: 400 }}>
-              <Text style={styles.inputLabel} allowFontScaling={false}>COMPANY NAME</Text>
+            <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
+              <Text style={styles.fieldLabel} allowFontScaling={false}>
+                COMPANY NAME *
+              </Text>
               <TextInput
                 style={styles.input}
-                placeholder="Apex Property Management"
-                placeholderTextColor="#64748b"
-                value={companyName}
-                onChangeText={setCompanyName}
+                placeholder="Enter company name"
+                placeholderTextColor={colors.placeholder}
+                value={createForm.name}
+                onChangeText={(t) => setCreateForm((p) => ({ ...p, name: t }))}
+                allowFontScaling={false}
               />
 
-              <Text style={styles.inputLabel} allowFontScaling={false}>BUSINESS NAME (LEGAL)</Text>
+              <Text style={styles.fieldLabel} allowFontScaling={false}>
+                COMPANY CODE *
+              </Text>
               <TextInput
                 style={styles.input}
-                placeholder="Apex PM LLC"
-                placeholderTextColor="#64748b"
-                value={legalName}
-                onChangeText={setLegalName}
-              />
-
-              <Text style={styles.inputLabel} allowFontScaling={false}>COMPANY CODE</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="APEX"
-                placeholderTextColor="#64748b"
+                placeholder="e.g. APEX"
+                placeholderTextColor={colors.placeholder}
                 autoCapitalize="characters"
-                value={companyCode}
-                onChangeText={setCompanyCode}
+                value={createForm.code}
+                onChangeText={(t) => setCreateForm((p) => ({ ...p, code: t.toUpperCase() }))}
+                allowFontScaling={false}
               />
 
-              <Text style={styles.inputLabel} allowFontScaling={false}>PRIMARY CONTACT PERSON</Text>
+              <Text style={styles.fieldLabel} allowFontScaling={false}>
+                PRIMARY CONTACT PERSON
+              </Text>
               <TextInput
                 style={styles.input}
                 placeholder="Sarah Davis"
-                placeholderTextColor="#64748b"
-                value={contactName}
-                onChangeText={setContactName}
+                placeholderTextColor={colors.placeholder}
+                value={createForm.contactName}
+                onChangeText={(t) => setCreateForm((p) => ({ ...p, contactName: t }))}
+                allowFontScaling={false}
               />
 
-              <Text style={styles.inputLabel} allowFontScaling={false}>EMAIL ADDRESS</Text>
+              <Text style={styles.fieldLabel} allowFontScaling={false}>
+                EMAIL ADDRESS *
+              </Text>
               <TextInput
                 style={styles.input}
-                placeholder="staff@gmail.com"
-                placeholderTextColor="#64748b"
+                placeholder="admin@company.com"
+                placeholderTextColor={colors.placeholder}
                 keyboardType="email-address"
                 autoCapitalize="none"
-                value={email}
-                onChangeText={setEmail}
+                value={createForm.email}
+                onChangeText={(t) => setCreateForm((p) => ({ ...p, email: t }))}
+                allowFontScaling={false}
               />
 
-              <Text style={styles.inputLabel} allowFontScaling={false}>PASSWORD</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="••••••••"
-                placeholderTextColor="#64748b"
-                secureTextEntry
-                value={password}
-                onChangeText={setPassword}
-              />
+              <Text style={styles.fieldLabel} allowFontScaling={false}>
+                PASSWORD *
+              </Text>
+              <View style={styles.passwordWrap}>
+                <TextInput
+                  style={styles.passwordInput}
+                  placeholder="••••••••"
+                  placeholderTextColor={colors.placeholder}
+                  secureTextEntry={!showPassword}
+                  value={createForm.password}
+                  onChangeText={(t) => setCreateForm((p) => ({ ...p, password: t }))}
+                  allowFontScaling={false}
+                />
+                <TouchableOpacity onPress={() => setShowPassword((s) => !s)} style={{ paddingHorizontal: 10 }}>
+                  <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={19} color={colors.textSecondary} />
+                </TouchableOpacity>
+              </View>
 
-              <Text style={styles.inputLabel} allowFontScaling={false}>PHONE NUMBER</Text>
+              <Text style={styles.fieldLabel} allowFontScaling={false}>
+                PHONE NUMBER
+              </Text>
               <TextInput
                 style={styles.input}
                 placeholder="555-0199"
-                placeholderTextColor="#64748b"
-                value={phone}
-                onChangeText={setPhone}
+                placeholderTextColor={colors.placeholder}
+                keyboardType="phone-pad"
+                value={createForm.phone}
+                onChangeText={(t) => setCreateForm((p) => ({ ...p, phone: t }))}
+                allowFontScaling={false}
               />
 
-              <Text style={styles.inputLabel} allowFontScaling={false}>SUBSCRIPTION PLAN</Text>
-              <TouchableOpacity style={styles.pickerSelector} onPress={() => setPlanDropdownOpen(true)}>
-                <Text style={styles.pickerSelectorText} allowFontScaling={false}>{selectedPlan}</Text>
-                <Ionicons name="chevron-down" size={16} color={colors.textPrimary} />
-              </TouchableOpacity>
+              <Text style={styles.fieldLabel} allowFontScaling={false}>
+                SUBSCRIPTION PLAN
+              </Text>
+              {renderPlanDropdown(createForm.planName, createPlanOpen, setCreatePlanOpen, (name) =>
+                setCreateForm((p) => ({ ...p, planName: name }))
+              )}
             </ScrollView>
 
-            <View style={styles.modalButtons}>
-              <TouchableOpacity style={[styles.modalButton, styles.cancelBtn]} onPress={() => setCreateModalOpen(false)}>
-                <Text style={styles.cancelBtnText} allowFontScaling={false}>Cancel</Text>
+            <View style={styles.modalFooter}>
+              <TouchableOpacity style={styles.cancelBtn} onPress={() => setCreateVisible(false)} disabled={creating}>
+                <Text style={styles.cancelBtnText} allowFontScaling={false}>
+                  Cancel
+                </Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.modalButton, styles.submitBtn]} onPress={handleCreateCompany} disabled={submitting}>
+              <TouchableOpacity style={styles.submitBtn} onPress={handleCreateCompany} disabled={creating}>
+                {creating ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Text style={styles.submitBtnText} allowFontScaling={false}>
+                    Create Company
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Edit Company Modal (1-to-1 with Web EditCompanyPage) */}
+      <Modal visible={editVisible} transparent animationType="fade" onRequestClose={() => setEditVisible(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.modalTitle} allowFontScaling={false}>
+                  Edit Company
+                </Text>
+                <Text style={styles.modalSubtitle} allowFontScaling={false}>
+                  Update company profile &amp; subscription tier.
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setEditVisible(false)}>
+                <Ionicons name="close" size={22} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
+              <Text style={styles.fieldLabel} allowFontScaling={false}>
+                COMPANY NAME *
+              </Text>
+              <TextInput
+                style={styles.input}
+                value={editForm.name}
+                onChangeText={(t) => setEditForm((p) => ({ ...p, name: t }))}
+                allowFontScaling={false}
+              />
+
+              <Text style={styles.fieldLabel} allowFontScaling={false}>
+                COMPANY CODE *
+              </Text>
+              <TextInput
+                style={styles.input}
+                autoCapitalize="characters"
+                value={editForm.code}
+                onChangeText={(t) => setEditForm((p) => ({ ...p, code: t.toUpperCase() }))}
+                allowFontScaling={false}
+              />
+
+              <Text style={styles.fieldLabel} allowFontScaling={false}>
+                EMAIL ADDRESS (LOCKED)
+              </Text>
+              <View style={[styles.input, styles.disabledInput]}>
+                <Text style={{ color: colors.textMuted, fontSize: 13.5 }} allowFontScaling={false}>
+                  {editEmail || '—'}
+                </Text>
+              </View>
+
+              <Text style={styles.fieldLabel} allowFontScaling={false}>
+                PRIMARY CONTACT PERSON
+              </Text>
+              <TextInput
+                style={styles.input}
+                value={editForm.contactName}
+                onChangeText={(t) => setEditForm((p) => ({ ...p, contactName: t }))}
+                allowFontScaling={false}
+              />
+
+              <Text style={styles.fieldLabel} allowFontScaling={false}>
+                PHONE NUMBER
+              </Text>
+              <TextInput
+                style={styles.input}
+                keyboardType="phone-pad"
+                value={editForm.phone}
+                onChangeText={(t) => setEditForm((p) => ({ ...p, phone: t }))}
+                allowFontScaling={false}
+              />
+
+              <Text style={styles.fieldLabel} allowFontScaling={false}>
+                ADDRESS
+              </Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Company address"
+                placeholderTextColor={colors.placeholder}
+                value={editForm.address}
+                onChangeText={(t) => setEditForm((p) => ({ ...p, address: t }))}
+                allowFontScaling={false}
+              />
+
+              <Text style={styles.fieldLabel} allowFontScaling={false}>
+                SUBSCRIPTION PLAN
+              </Text>
+              {renderPlanDropdown(editForm.planName, editPlanOpen, setEditPlanOpen, (name) =>
+                setEditForm((p) => ({ ...p, planName: name }))
+              )}
+            </ScrollView>
+
+            <View style={styles.modalFooter}>
+              <TouchableOpacity style={styles.cancelBtn} onPress={() => setEditVisible(false)} disabled={savingEdit}>
+                <Text style={styles.cancelBtnText} allowFontScaling={false}>
+                  Cancel
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.submitBtn} onPress={handleSaveEdit} disabled={savingEdit}>
+                {savingEdit ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Text style={styles.submitBtnText} allowFontScaling={false}>
+                    Save Changes
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* View Company Details Modal (1-to-1 with Web CompanyDetailsPage) */}
+      <Modal visible={detailsVisible} transparent animationType="fade" onRequestClose={() => setDetailsVisible(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.modalTitle} allowFontScaling={false}>
+                  {selectedDetails?.name || 'Company Details'}
+                </Text>
+                <Text style={styles.modalSubtitle} allowFontScaling={false}>
+                  Code: {selectedDetails?.code || '—'} · {selectedDetails?.status || 'Active'}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setDetailsVisible(false)}>
+                <Ionicons name="close" size={22} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
+              {detailsLoading ? (
+                <View style={{ paddingVertical: 24, alignItems: 'center' }}>
+                  <ActivityIndicator size="small" color="#2563eb" />
+                </View>
+              ) : (
+                <>
+                  <Text style={styles.sectionMiniTitle} allowFontScaling={false}>
+                    RESOURCE USAGE
+                  </Text>
+                  <View style={styles.usageGrid}>
+                    <View style={styles.usageBox}>
+                      <Text style={styles.usageVal} allowFontScaling={false}>
+                        {selectedDetails?._count?.users ?? 0}
+                      </Text>
+                      <Text style={styles.usageLabel} allowFontScaling={false}>
+                        Team Users
+                      </Text>
+                    </View>
+                    <View style={styles.usageBox}>
+                      <Text style={styles.usageVal} allowFontScaling={false}>
+                        {selectedDetails?._count?.properties ?? 0}
+                      </Text>
+                      <Text style={styles.usageLabel} allowFontScaling={false}>
+                        Properties
+                      </Text>
+                    </View>
+                    <View style={styles.usageBox}>
+                      <Text style={styles.usageVal} allowFontScaling={false}>
+                        {selectedDetails?._count?.tenants ?? 0}
+                      </Text>
+                      <Text style={styles.usageLabel} allowFontScaling={false}>
+                        Tenants
+                      </Text>
+                    </View>
+                    <View style={styles.usageBox}>
+                      <Text style={styles.usageVal} allowFontScaling={false}>
+                        {selectedDetails?._count?.owners ?? 0}
+                      </Text>
+                      <Text style={styles.usageLabel} allowFontScaling={false}>
+                        Owners
+                      </Text>
+                    </View>
+                  </View>
+
+                  <Text style={[styles.sectionMiniTitle, { marginTop: 14 }]} allowFontScaling={false}>
+                    OPERATIONAL INFORMATION
+                  </Text>
+                  <View style={styles.detailCard}>
+                    <View style={styles.infoRow}>
+                      <Text style={styles.infoLabel} allowFontScaling={false}>Legal Name</Text>
+                      <Text style={styles.infoValue} allowFontScaling={false}>{selectedDetails?.legalName || '—'}</Text>
+                    </View>
+                    <View style={styles.infoRow}>
+                      <Text style={styles.infoLabel} allowFontScaling={false}>Contact</Text>
+                      <Text style={styles.infoValue} allowFontScaling={false}>{selectedDetails?.contactName || '—'}</Text>
+                    </View>
+                    <View style={styles.infoRow}>
+                      <Text style={styles.infoLabel} allowFontScaling={false}>Email</Text>
+                      <Text style={styles.infoValue} allowFontScaling={false}>{selectedDetails?.email || '—'}</Text>
+                    </View>
+                    <View style={styles.infoRow}>
+                      <Text style={styles.infoLabel} allowFontScaling={false}>Phone</Text>
+                      <Text style={styles.infoValue} allowFontScaling={false}>{selectedDetails?.phone || '—'}</Text>
+                    </View>
+                    <View style={styles.infoRow}>
+                      <Text style={styles.infoLabel} allowFontScaling={false}>Address</Text>
+                      <Text style={styles.infoValue} allowFontScaling={false}>{selectedDetails?.address || '—'}</Text>
+                    </View>
+                    <View style={styles.infoRow}>
+                      <Text style={styles.infoLabel} allowFontScaling={false}>Plan &amp; Cycle</Text>
+                      <Text style={styles.infoValue} allowFontScaling={false}>
+                        {selectedDetails?.planName || '14-Day Free Trial'} ({getPlanCycleLabel(selectedDetails?.planType)})
+                      </Text>
+                    </View>
+                  </View>
+                </>
+              )}
+            </ScrollView>
+
+            <View style={styles.modalFooter}>
+              <TouchableOpacity
+                style={[styles.submitBtn, { flex: 1 }]}
+                onPress={() => setDetailsVisible(false)}
+              >
                 <Text style={styles.submitBtnText} allowFontScaling={false}>
-                  {submitting ? 'Creating...' : 'Create Company'}
+                  Close
                 </Text>
               </TouchableOpacity>
             </View>
           </View>
         </View>
-
-        {/* Plan Select Dropdown Modal */}
-        <Modal visible={planDropdownOpen} transparent animationType="fade">
-          <View style={styles.modalBg}>
-            <View style={styles.pickerModalContent}>
-              <Text style={styles.pickerModalTitle} allowFontScaling={false}>Select Subscription Plan</Text>
-              {['Basic Plan', 'Pro Plan', 'Enterprise Plan'].map((p) => (
-                <TouchableOpacity
-                  key={p}
-                  style={styles.pickerOptionRow}
-                  onPress={() => {
-                    setSelectedPlan(p);
-                    setPlanDropdownOpen(false);
-                  }}
-                >
-                  <Text style={styles.pickerOptionText} allowFontScaling={false}>{p}</Text>
-                </TouchableOpacity>
-              ))}
-              <TouchableOpacity style={styles.closePickerBtn} onPress={() => setPlanDropdownOpen(false)}>
-                <Text style={styles.closePickerBtnText} allowFontScaling={false}>Close</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </Modal>
       </Modal>
-    </ScrollView>
+    </View>
   );
 };
 
-const getStyles = (colors, isDarkMode) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  scrollContent: { padding: 16, paddingBottom: 60 },
-  center: { flex: 1, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' },
-  loadingText: { color: colors.textSecondary, marginTop: 8 },
+const getStyles = (colors, isDarkMode) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    scrollContent: { padding: 16, paddingBottom: 60 },
+    center: { flex: 1, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' },
+    loadingText: { color: colors.textSecondary, marginTop: 10, fontSize: 13, fontWeight: '600' },
 
-  header: { marginBottom: 18, paddingTop: 6 },
-  breadcrumb: { color: '#38bdf8', fontSize: 11, fontWeight: '700', marginBottom: 4 },
-  titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  title: { fontSize: 20, fontWeight: '800', color: colors.textPrimary, flex: 1 },
-  subtitle: { fontSize: 11.5, color: colors.textSecondary, marginTop: 4, lineHeight: 16 },
+    headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
+    title: { fontSize: 20, fontWeight: '800', color: colors.textPrimary },
+    subtitle: { fontSize: 11.5, color: colors.textSecondary, marginTop: 2 },
+    createBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      backgroundColor: '#2563eb',
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+      borderRadius: 10,
+    },
+    createBtnText: { color: '#ffffff', fontSize: 12.5, fontWeight: '800' },
 
-  createBtn: { backgroundColor: '#38bdf8', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
-  createBtnText: { color: '#0f172a', fontSize: 12, fontWeight: '800' },
+    searchBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.cardBorder,
+      borderRadius: 11,
+      paddingHorizontal: 12,
+      height: 44,
+      marginBottom: 14,
+      gap: 8,
+    },
+    searchInput: { flex: 1, color: colors.textPrimary, fontSize: 13.5 },
 
-  // Search
-  searchContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    height: 42,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    marginBottom: 16,
-  },
-  searchInput: { flex: 1, color: colors.textPrimary, fontSize: 13, height: '100%', padding: 0 },
+    emptyCard: {
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.cardBorder,
+      borderRadius: 14,
+      padding: 28,
+      alignItems: 'center',
+    },
+    emptyTitle: { fontSize: 15, fontWeight: '700', color: colors.textPrimary, marginTop: 10 },
+    emptySubtitle: { fontSize: 12.5, color: colors.textSecondary, marginTop: 4, textAlign: 'center' },
 
-  emptyStateCard: { backgroundColor: colors.surface, borderRadius: 14, padding: 32, alignItems: 'center', borderWidth: 1, borderColor: colors.cardBorder },
-  emptyStateText: { color: colors.textSecondary, fontSize: 13 },
+    card: {
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.cardBorder,
+      borderRadius: 14,
+      paddingHorizontal: 15,
+      paddingVertical: 14,
+      marginBottom: 11,
+    },
+    cardTop: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      gap: 8,
+    },
+    cardTitleRow: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      minWidth: 0,
+    },
+    companyName: { fontSize: 15.5, fontWeight: '800', color: colors.textPrimary, flexShrink: 1 },
+    codeChip: {
+      backgroundColor: isDarkMode ? 'rgba(37, 99, 235, 0.2)' : '#eff6ff',
+      paddingHorizontal: 7,
+      paddingVertical: 2.5,
+      borderRadius: 5,
+    },
+    codeChipText: { color: '#2563eb', fontSize: 10.5, fontWeight: '800' },
+    cardBadgesRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    planPill: {
+      backgroundColor: isDarkMode ? '#334155' : '#f1f5f9',
+      paddingHorizontal: 8,
+      paddingVertical: 3.5,
+      borderRadius: 6,
+      maxWidth: 116,
+    },
+    planPillText: { fontSize: 11, fontWeight: '700', color: colors.textPrimary },
+    statusBadge: { paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 6, borderWidth: 1 },
+    statusBadgeText: { fontSize: 11, fontWeight: '800' },
+    cardBottomRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+      marginTop: 10,
+      paddingTop: 10,
+      borderTopWidth: 1,
+      borderTopColor: colors.divider,
+    },
+    compactMetaCol: { flex: 1, gap: 2 },
+    compactMetaName: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: colors.textPrimary,
+    },
+    compactMetaEmail: {
+      fontSize: 12,
+      color: colors.textSecondary,
+    },
 
-  // Company list cards
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  companyCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-  },
-  nameContainer: { flex: 1, marginRight: 8 },
-  compName: { fontSize: 14.5, fontWeight: '800', color: colors.textPrimary },
-  compCode: { fontSize: 10, fontWeight: '800', color: '#38bdf8', marginTop: 2, letterSpacing: 0.5 },
-  statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1 },
-  statusText: { fontSize: 10.5, fontWeight: '800' },
-  statusActive: { backgroundColor: 'rgba(34, 197, 94, 0.15)', borderColor: 'rgba(34, 197, 94, 0.3)' },
-  statusActiveText: { color: '#4ade80' },
-  statusSuspended: { backgroundColor: 'rgba(239, 68, 68, 0.15)', borderColor: 'rgba(239, 68, 68, 0.3)' },
-  statusSuspendedText: { color: '#f87171' },
-  divider: { height: 1, backgroundColor: colors.divider, marginVertical: 10 },
-  detailRow: { flexDirection: 'row', justifyContent: 'space-between', marginVertical: 3 },
-  detailLabel: { fontSize: 12, color: colors.textSecondary },
-  detailValue: { fontSize: 12, color: colors.textPrimary, fontWeight: '600' },
-  cardFooterActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.divider },
-  actionBtnSecondary: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.buttonSecondary, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6 },
-  actionBtnTextSecondary: { color: '#38bdf8', fontSize: 11, fontWeight: '700' },
-  actionBtnDanger: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(239, 68, 68, 0.12)', paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6 },
-  actionBtnTextDanger: { color: '#f87171', fontSize: 11, fontWeight: '700' },
+    infoRows: {
+      borderTopWidth: 1,
+      borderTopColor: colors.divider,
+      paddingTop: 10,
+      gap: 7,
+    },
+    infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+    infoLabel: { fontSize: 12.5, color: colors.textSecondary, fontWeight: '500' },
+    infoValue: { fontSize: 12.5, color: colors.textPrimary, fontWeight: '700', textAlign: 'right', flex: 1 },
 
-  // Modals
-  modalBg: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.8)', justifyContent: 'center', alignItems: 'center', padding: 20 },
-  modalCard: { backgroundColor: colors.surface, borderRadius: 16, padding: 20, width: '100%', maxHeight: '85%', borderWidth: 1, borderColor: colors.cardBorder },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-  modalTitle: { fontSize: 16.5, fontWeight: '800', color: colors.textPrimary },
-  modalSubtitle: { fontSize: 12, color: colors.textSecondary, marginBottom: 14 },
-  inputLabel: { fontSize: 9.5, fontWeight: '800', color: colors.textMuted, letterSpacing: 0.8, marginTop: 10, marginBottom: 6 },
-  input: { backgroundColor: colors.inputBackground, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, color: colors.textPrimary, fontSize: 13, marginBottom: 4 },
-  pickerSelector: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: colors.inputBackground, borderRadius: 10, padding: 10, borderWidth: 1, borderColor: colors.inputBorder, marginBottom: 4 },
-  pickerSelectorText: { color: colors.textPrimary, fontSize: 13, fontWeight: '700' },
-  modalButtons: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 16, borderTopWidth: 1, borderTopColor: colors.divider, paddingTop: 14 },
-  modalButton: { flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: 'center' },
-  cancelBtn: { backgroundColor: colors.buttonSecondary, marginRight: 8 },
-  cancelBtnText: { color: colors.textSecondary, fontWeight: '850', fontSize: 12.5 },
-  submitBtn: { backgroundColor: '#38bdf8' },
-  submitBtnText: { color: '#0f172a', fontWeight: '850', fontSize: 12.5 },
+    actionsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    iconActionBtn: {
+      width: 32,
+      height: 32,
+      borderRadius: 8,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc',
+      borderWidth: 1,
+      borderColor: colors.cardBorder,
+    },
+    actionBtnBlue: {
+      backgroundColor: isDarkMode ? 'rgba(37, 99, 235, 0.14)' : '#eff6ff',
+      borderColor: 'rgba(37, 99, 235, 0.28)',
+    },
+    actionBtnAmber: {
+      backgroundColor: isDarkMode ? 'rgba(245, 158, 11, 0.14)' : '#fffbeb',
+      borderColor: 'rgba(245, 158, 11, 0.3)',
+    },
+    actionBtnGreen: {
+      backgroundColor: isDarkMode ? 'rgba(16, 185, 129, 0.14)' : '#ecfdf5',
+      borderColor: 'rgba(16, 185, 129, 0.3)',
+    },
+    actionBtnRed: {
+      backgroundColor: isDarkMode ? 'rgba(239, 68, 68, 0.14)' : '#fef2f2',
+      borderColor: 'rgba(239, 68, 68, 0.28)',
+    },
+    actionBtnText: { fontSize: 11.5, fontWeight: '700', color: colors.textPrimary },
 
-  // Picker Dropdown Modal Options
-  pickerModalContent: { backgroundColor: colors.surface, borderRadius: 16, width: '80%', padding: 16, borderWidth: 1, borderColor: colors.cardBorder },
-  pickerModalTitle: { fontSize: 14.5, fontWeight: '800', color: colors.textPrimary, marginBottom: 12, textAlign: 'center' },
-  pickerOptionRow: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.divider },
-  pickerOptionText: { color: colors.textSecondary, fontSize: 13.5, fontWeight: '700' },
-  closePickerBtn: { marginTop: 14, paddingVertical: 10, backgroundColor: '#ef4444', borderRadius: 10, alignItems: 'center' },
-  closePickerBtnText: { color: '#ffffff', fontSize: 13, fontWeight: '800' },
-});
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: 'rgba(15, 23, 42, 0.65)',
+      justifyContent: 'center',
+      padding: 18,
+    },
+    modalCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.cardBorder,
+      maxHeight: '88%',
+      overflow: 'hidden',
+    },
+    modalHeader: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      justifyContent: 'space-between',
+      padding: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.divider,
+      gap: 10,
+    },
+    modalTitle: { fontSize: 17, fontWeight: '800', color: colors.textPrimary },
+    modalSubtitle: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+    modalBody: { paddingHorizontal: 16, paddingVertical: 12 },
+    fieldLabel: {
+      fontSize: 10.5,
+      fontWeight: '800',
+      color: colors.textSecondary,
+      marginBottom: 5,
+      marginTop: 8,
+      letterSpacing: 0.4,
+    },
+    input: {
+      backgroundColor: colors.inputBackground,
+      borderWidth: 1,
+      borderColor: colors.inputBorder,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      color: colors.textPrimary,
+      fontSize: 13.5,
+    },
+    disabledInput: { justifyContent: 'center', opacity: 0.7 },
+    passwordWrap: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.inputBackground,
+      borderWidth: 1,
+      borderColor: colors.inputBorder,
+      borderRadius: 10,
+    },
+    passwordInput: {
+      flex: 1,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      color: colors.textPrimary,
+      fontSize: 13.5,
+    },
+    dropdownWrap: { marginTop: 2, marginBottom: 10 },
+    dropdownTrigger: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: colors.inputBackground,
+      borderWidth: 1,
+      borderColor: colors.inputBorder,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 11,
+    },
+    dropdownTriggerActive: {
+      borderColor: '#2563eb',
+    },
+    dropdownTriggerText: {
+      flex: 1,
+      fontSize: 13.5,
+      fontWeight: '700',
+      color: colors.textPrimary,
+      paddingRight: 8,
+    },
+    dropdownMenu: {
+      marginTop: 6,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.cardBorder,
+      borderRadius: 10,
+      overflow: 'hidden',
+    },
+    dropdownOption: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+    },
+    dropdownOptionBorder: {
+      borderBottomWidth: 1,
+      borderBottomColor: colors.divider,
+    },
+    dropdownOptionSelected: {
+      backgroundColor: isDarkMode ? 'rgba(37, 99, 235, 0.16)' : '#eff6ff',
+    },
+    dropdownOptionText: { fontSize: 13, fontWeight: '600', color: colors.textPrimary },
+    dropdownOptionTextSelected: { color: '#2563eb', fontWeight: '800' },
+
+    modalFooter: {
+      flexDirection: 'row',
+      gap: 10,
+      padding: 14,
+      borderTopWidth: 1,
+      borderTopColor: colors.divider,
+    },
+    cancelBtn: {
+      flex: 1,
+      backgroundColor: colors.buttonSecondary,
+      borderRadius: 10,
+      paddingVertical: 12,
+      alignItems: 'center',
+    },
+    cancelBtnText: { fontSize: 13.5, fontWeight: '700', color: colors.textPrimary },
+    submitBtn: {
+      flex: 1,
+      backgroundColor: '#2563eb',
+      borderRadius: 10,
+      paddingVertical: 12,
+      alignItems: 'center',
+    },
+    submitBtnText: { fontSize: 13.5, fontWeight: '800', color: '#ffffff' },
+
+    sectionMiniTitle: { fontSize: 11, fontWeight: '800', color: colors.textSecondary, marginBottom: 8, letterSpacing: 0.4 },
+    usageGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    usageBox: {
+      width: '48%',
+      backgroundColor: colors.inputBackground,
+      borderRadius: 10,
+      padding: 10,
+      borderWidth: 1,
+      borderColor: colors.cardBorder,
+    },
+    usageVal: { fontSize: 18, fontWeight: '800', color: '#2563eb' },
+    usageLabel: { fontSize: 11.5, color: colors.textSecondary, marginTop: 2, fontWeight: '600' },
+    detailCard: {
+      backgroundColor: colors.inputBackground,
+      borderRadius: 10,
+      padding: 12,
+      borderWidth: 1,
+      borderColor: colors.cardBorder,
+      gap: 8,
+    },
+  });

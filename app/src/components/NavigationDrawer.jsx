@@ -200,14 +200,10 @@ export const NavigationDrawer = ({ visible, onClose, activeScreen, activeTab, on
   let currentRoleMenus = isCoManager ? filteredCoManagerMenus : managerMenus;
   if (isSuperAdmin) {
     currentRoleMenus = [
-      { id: 'dashboard', title: 'Overview', icon: 'home-outline', screen: 'dashboard' },
+      { id: 'dashboard', title: 'Dashboard', icon: 'grid-outline', screen: 'dashboard' },
       { id: 'companies', title: 'Companies', icon: 'business-outline', screen: 'companies' },
       { id: 'subscriptions', title: 'Subscriptions', icon: 'card-outline', screen: 'subscriptions' },
-      { id: 'platform-users', title: 'Platform Users', icon: 'people-outline', screen: 'platform-users' },
-      { id: 'properties', title: 'Properties', icon: 'home-outline', screen: 'properties' },
-      { id: 'maintenance', title: 'Maintenance', icon: 'checkbox-outline', screen: 'maintenance' },
-      { id: 'restore-bin', title: 'Restore Bin', icon: 'refresh-circle-outline', screen: 'restore-bin' },
-      { id: 'admin', title: 'Platform Settings', icon: 'settings-outline', screen: 'platform-settings' },
+      { id: 'platform-payments', title: 'Platform Payments', icon: 'wallet-outline', screen: 'platform-payments' },
     ];
   } else if (isOwner) {
     currentRoleMenus = [
