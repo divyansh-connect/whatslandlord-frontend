@@ -19,6 +19,7 @@ import apiClient from '../api/client';
 import { useAuthStore, useThemeStore, safeStorage } from '../store/useStore';
 import { useThemeColors } from '../theme';
 import { Ionicons } from '@expo/vector-icons';
+import { PlanUpgradeBadge } from '../components/PlanUpgradeBadge';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -1411,6 +1412,11 @@ export const ManagerDashboard = ({ onNavigate, onOpenMenu }) => {
           </TouchableOpacity>
         </View>
       </View>
+
+      <PlanUpgradeBadge
+        variant="dashboard"
+        onNavigateToPlans={() => onNavigate && onNavigate('billing')}
+      />
 
       {/* =========================================================================
           HERO SHOWCASE: LUXURY BUILDING WITH SMART CALLOUT BADGES (16:9 FULL BLEED)

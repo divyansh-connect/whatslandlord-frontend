@@ -16,6 +16,7 @@ import apiClient from '../api/client';
 import { useAuthStore, useThemeStore, useNotificationStore } from '../store/useStore';
 import { useThemeColors } from '../theme';
 import { isNoticeForTenant } from '../utils/tenantNoticeHelper';
+import { formatNotificationDateTime } from '../utils/dateUtils';
 
 export const TenantNotificationsScreen = ({ onNavigate, onBack }) => {
   const { colors, isDarkMode } = useThemeColors();
@@ -289,7 +290,11 @@ export const TenantNotificationsScreen = ({ onNavigate, onBack }) => {
                   {item.message || item.description || ''}
                 </Text>
                 <Text style={styles.cardTime} allowFontScaling={false}>
-                  {item.timestamp || item.date || item.time || 'Recent'}
+                  {item.createdAt
+                    ? formatNotificationDateTime(item.createdAt)
+                    : item.date && item.timestamp
+                    ? `${item.date}, ${item.timestamp}`
+                    : item.timestamp || item.date || item.time || 'Recent'}
                 </Text>
               </View>
 

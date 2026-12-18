@@ -27,6 +27,14 @@ import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
 import { apiClient } from '../api/client';
 
+const isActiveAccountingRecord = (item) => {
+  if (!item) return false;
+  if (item.deletedAt) return false;
+  if (item.isActive === false) return false;
+  const st = String(item.status || '').toLowerCase().trim();
+  return st !== 'deleted' && st !== 'inactive';
+};
+
 export const ManagerAccountingScreen = ({ initialTab = 'coa', onNavigate, onBack }) => {
   const { user, logout, refreshAccessToken } = useAuthStore();
   const { language } = useThemeStore();
@@ -256,136 +264,132 @@ export const ManagerAccountingScreen = ({ initialTab = 'coa', onNavigate, onBack
     ]).start();
   };
 
-  // 1. Fetch Chart of Accounts - EXACT SAME API & LOGIC AS WEB APP (Frontend api.accounts.getAll)
-  const fetchCoaList = async (showLoading = true) => {
+  // Shared parser helpers for read-only Income & Expenses lists
+  const parseIncomeRecords = (rawList) => {
+    const isDemo = isDemoManager();
+    const userCompanyId = getActiveCompanyId();
+    return (rawList || [])
+      .filter((i) => {
+        let parsed = {};
+        try {
+          parsed = typeof i.description === 'string' ? JSON.parse(i.description) : (i.description || {});
+        } catch {
+          parsed = {};
+        }
+        if (userCompanyId && parsed.companyId !== userCompanyId) return false;
+        if (!isDemo && ['Sunset Heights', 'Highland Tower', 'Grand View Apartments', 'Property'].includes(parsed.propertyName) && !parsed.propertyId) return false;
+        return true;
+      })
+      .map((i) => {
+        let parsed = { propertyName: 'Property', tenantName: 'Resident', propertyId: '', buildingId: '', unitId: '', sourceType: 'Tenant', sourceId: '' };
+        try {
+          parsed = typeof i.description === 'string' ? JSON.parse(i.description) : (i.description || {});
+        } catch {
+          parsed.propertyName = i.description || 'Property';
+        }
+        return {
+          id: i.id,
+          category: i.category || 'Rent Revenue',
+          amount: Number(i.amount) || 0,
+          clearingDate: i.date ? i.date.split('T')[0] : 'N/A',
+          residentName: parsed.tenantName || i.tenantName || 'Resident',
+          propertyLocation: parsed.propertyName || i.propertyName || 'Property',
+          status: i.status || 'Cleared',
+        };
+      });
+  };
+
+  const parseExpenseRecords = (rawList) => {
+    const isDemo = isDemoManager();
+    const userCompanyId = getActiveCompanyId();
+    return (rawList || [])
+      .filter((e) => {
+        let parsed = {};
+        try {
+          parsed = typeof e.description === 'string' ? JSON.parse(e.description) : (e.description || {});
+        } catch {
+          parsed = {};
+        }
+        if (userCompanyId && parsed.companyId !== userCompanyId) return false;
+        if (!isDemo && ['Sunset Heights', 'Highland Tower', 'Grand View Apartments', 'Property'].includes(parsed.propertyName) && !parsed.propertyId) return false;
+        return true;
+      })
+      .map((e) => {
+        let parsed = { vendorName: 'Vendor', propertyName: 'Property', propertyId: '', buildingId: '', unitId: '', payeeType: 'Vendor', payeeId: '' };
+        try {
+          parsed = typeof e.description === 'string' ? JSON.parse(e.description) : (e.description || {});
+        } catch {
+          parsed.vendorName = e.description || 'Vendor';
+        }
+        return {
+          id: e.id,
+          category: e.category || 'General Maintenance',
+          amountPaid: Number(e.amount) || 0,
+          expenseDate: e.date ? e.date.split('T')[0] : 'N/A',
+          vendorPartner: parsed.vendorName || e.vendorName || 'Vendor',
+          propertyLocation: parsed.propertyName || e.propertyName || 'Property',
+          status: 'Cleared',
+          approvalAction: 'Audited',
+        };
+      });
+  };
+
+  // 1. Fetch Read-Only Chart of Accounts strictly from Income + Expense lists (line-by-line, no edit/delete)
+  const fetchCoaList = async (showLoading = true, includeDashboardExtras = false) => {
     try {
       if (showLoading) setLoading(true);
-      const [accountsRes, incomeRes, payRes, expRes, invoicesRes, chartsRes, metricsRes] = await Promise.all([
-        apiClient.get('/accounting/accounts', logout, refreshAccessToken).catch(() => []),
+      const requests = [
         apiClient.get('/portal/income', logout, refreshAccessToken).catch(() => []),
-        apiClient.get('/payments', logout, refreshAccessToken).catch(() => apiClient.get('/portal/payments', logout, refreshAccessToken).catch(() => [])),
         apiClient.get('/portal/expenses', logout, refreshAccessToken).catch(() => []),
-        apiClient.get('/invoices', logout, refreshAccessToken).catch(() => []),
-        apiClient.get('/dashboard/charts', logout, refreshAccessToken).catch(() => null),
-        apiClient.get('/dashboard/metrics', logout, refreshAccessToken).catch(() => null),
-      ]);
+      ];
+      if (includeDashboardExtras) {
+        requests.push(
+          apiClient.get('/payments', logout, refreshAccessToken).catch(() => apiClient.get('/portal/payments', logout, refreshAccessToken).catch(() => [])),
+          apiClient.get('/dashboard/charts', logout, refreshAccessToken).catch(() => null),
+          apiClient.get('/dashboard/metrics', logout, refreshAccessToken).catch(() => null),
+        );
+      }
 
-      const rawAccounts = Array.isArray(accountsRes) ? accountsRes : (accountsRes?.data || []);
+      const [incomeRes, expRes, payRes, chartsRes, metricsRes] = await Promise.all(requests);
+
+      if (includeDashboardExtras) {
+        const rawPayments = Array.isArray(payRes) ? payRes : (payRes?.data || []);
+        const livePayments = rawPayments.filter((p) => !p.status || p.status.toLowerCase() === 'paid' || p.status.toLowerCase() === 'completed' || Number(p.amount) > 0);
+        setPaymentsList(livePayments);
+        if (chartsRes?.data || chartsRes?.incomeVsExpenses) setDashboardCharts(chartsRes?.data || chartsRes);
+        if (metricsRes?.data || metricsRes?.monthlyRevenue) setDashboardMetrics(metricsRes?.data || metricsRes);
+      }
+
       const liveIncome = Array.isArray(incomeRes) ? incomeRes : (incomeRes?.data || []);
-      const rawPayments = Array.isArray(payRes) ? payRes : (payRes?.data || []);
-      const livePayments = rawPayments.filter((p) => !p.status || p.status.toLowerCase() === 'paid' || p.status.toLowerCase() === 'completed' || Number(p.amount) > 0);
       const liveExpenses = Array.isArray(expRes) ? expRes : (expRes?.data || []);
-      const liveInvoices = Array.isArray(invoicesRes) ? invoicesRes : (invoicesRes?.data || []);
 
-      setPaymentsList(livePayments);
-      if (chartsRes?.data || chartsRes?.incomeVsExpenses) setDashboardCharts(chartsRes?.data || chartsRes);
-      if (metricsRes?.data || metricsRes?.monthlyRevenue) setDashboardMetrics(metricsRes?.data || metricsRes);
+      const incEntries = parseIncomeRecords(liveIncome).map((inc) => ({
+        id: `inc-${inc.id}`,
+        date: inc.clearingDate,
+        partyName: inc.residentName,
+        propertyLocation: inc.propertyLocation,
+        category: inc.category,
+        entryType: 'Income',
+        amount: inc.amount,
+        status: inc.status || 'Cleared',
+      }));
 
-      const isDemo = isDemoManager();
-      const userCompanyId = getActiveCompanyId();
+      const expEntries = parseExpenseRecords(liveExpenses).map((exp) => ({
+        id: `exp-${exp.id}`,
+        date: exp.expenseDate,
+        partyName: exp.vendorPartner,
+        propertyLocation: exp.propertyLocation,
+        category: exp.category,
+        entryType: 'Expenses',
+        amount: exp.amountPaid,
+        status: exp.status || 'Cleared',
+      }));
 
-      let userCreatedIds = [];
-      let deletedCoaIds = [];
-      try {
-        const uStr = await AsyncStorage.getItem('user_created_coa_ids');
-        if (uStr) userCreatedIds = JSON.parse(uStr);
-      } catch {}
-      try {
-        const dStr = await AsyncStorage.getItem('deleted_coa_ids');
-        if (dStr) deletedCoaIds = JSON.parse(dStr);
-      } catch {}
+      const combinedLineList = [...incEntries, ...expEntries].sort((a, b) =>
+        String(b.date || '').localeCompare(String(a.date || ''))
+      );
 
-      // Filter out dummy developer test records
-      const isDummyTestAccount = (a) => {
-        const name = String(a.accountName || a.name || '').toLowerCase();
-        const code = String(a.accountCode || a.accountNumber || '').trim();
-        if (name.includes('divyansh') || name.includes('vikas') || name.includes('dsd') || name.includes('test')) return true;
-        if (code.includes(',') || code === '101010' || code.includes('3030')) return true;
-        return false;
-      };
-
-      const cleanDbAccounts = rawAccounts.filter((a) => {
-        if (deletedCoaIds.includes(a.id)) return false;
-        if (isDummyTestAccount(a)) return false;
-        if (userCompanyId && a.companyId && a.companyId !== userCompanyId) return false;
-        return true;
-      });
-
-      // 1. Process Income strictly from live GET /portal/income (100% Web Parity & Company Isolated)
-      const incomeByCategory = {};
-      (liveIncome || []).forEach((inc) => {
-        let parsed = {};
-        try {
-          parsed = typeof inc.description === 'string' ? JSON.parse(inc.description) : (inc.description || {});
-        } catch { parsed = {}; }
-        if (userCompanyId && parsed.companyId && parsed.companyId !== userCompanyId) return;
-        if (!isDemo && ['Sunset Heights', 'Highland Tower', 'Grand View Apartments', 'Property'].includes(parsed.propertyName) && !parsed.propertyId) return;
-
-        const rawCat = (inc.category || 'Rent').trim();
-        const cat = rawCat.charAt(0).toUpperCase() + rawCat.slice(1).toLowerCase();
-        const amt = Number(inc.amount) || 0;
-        incomeByCategory[cat] = (incomeByCategory[cat] || 0) + amt;
-      });
-
-      // 2. Process Expenses strictly from live GET /portal/expenses (100% Web Parity & Company Isolated)
-      const expenseByCategory = {};
-      (liveExpenses || []).forEach((exp) => {
-        let parsed = {};
-        try {
-          parsed = typeof exp.description === 'string' ? JSON.parse(exp.description) : (exp.description || {});
-        } catch { parsed = {}; }
-        if (userCompanyId && parsed.companyId && parsed.companyId !== userCompanyId) return;
-        if (!isDemo && ['Sunset Heights', 'Highland Tower', 'Grand View Apartments'].includes(parsed.propertyName) && !parsed.propertyId) return;
-
-        const rawCat = (exp.category || 'Maintenance').trim();
-        const cat = rawCat.charAt(0).toUpperCase() + rawCat.slice(1).toLowerCase();
-        const amt = Number(exp.amount) || 0;
-        expenseByCategory[cat] = (expenseByCategory[cat] || 0) + amt;
-      });
-
-      const finalAccountsMap = new Map();
-
-      // Synthesize Live Feed Income Accounts starting at 4100
-      let incCodeBase = 4100;
-      Object.entries(incomeByCategory).forEach(([category, balance]) => {
-        const accNum = String(incCodeBase);
-        incCodeBase += 10;
-        finalAccountsMap.set(accNum, {
-          id: `inc-${category}`,
-          accountNumber: accNum,
-          accountName: category.toLowerCase().includes('income') || category.toLowerCase().includes('revenue') ? category : `${category} Income`,
-          accountType: 'Income',
-          balance: balance,
-          currency: 'USD',
-          status: 'Active',
-          isLiveFeed: true,
-          description: `Live income tracking for ${category}`,
-        });
-      });
-
-      // Synthesize Live Feed Expense Accounts starting at 5100
-      let expCodeBase = 5100;
-      Object.entries(expenseByCategory).forEach(([category, balance]) => {
-        const accNum = String(expCodeBase);
-        expCodeBase += 10;
-        finalAccountsMap.set(accNum, {
-          id: `exp-${category}`,
-          accountNumber: accNum,
-          accountName: category.toLowerCase().includes('expense') ? category : `${category} Expense`,
-          accountType: 'Expenses',
-          balance: balance,
-          currency: 'USD',
-          status: 'Active',
-          isLiveFeed: true,
-          description: `Live expense tracking for ${category}`,
-        });
-      });
-
-      // Show ONLY live Income and Expense accounts per user request (no non-income/expense dummy accounts)
-      const combinedAccounts = Array.from(finalAccountsMap.values());
-      combinedAccounts.sort((a, b) => (a.accountNumber || '').localeCompare(b.accountNumber || ''));
-
-      setCoaList(combinedAccounts);
+      setCoaList(combinedLineList);
     } catch (e) {
       console.log('Failed fetching CoA:', e.message);
       setCoaList([]);
@@ -402,39 +406,7 @@ export const ManagerAccountingScreen = ({ initialTab = 'coa', onNavigate, onBack
       if (showLoading) setLoading(true);
       const res = await apiClient.get('/portal/income', logout, refreshAccessToken);
       const rawList = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
-      const isDemo = isDemoManager();
-      const userCompanyId = getActiveCompanyId();
-
-      const filteredList = rawList.filter((i) => {
-        let parsed = {};
-        try {
-          parsed = typeof i.description === 'string' ? JSON.parse(i.description) : (i.description || {});
-        } catch {
-          parsed = {};
-        }
-        if (userCompanyId && parsed.companyId !== userCompanyId) return false;
-        if (!isDemo && ['Sunset Heights', 'Highland Tower', 'Grand View Apartments', 'Property'].includes(parsed.propertyName) && !parsed.propertyId) return false;
-        return true;
-      });
-
-      const parsedList = filteredList.map((i) => {
-        let parsed = { propertyName: 'Property', tenantName: 'Resident', propertyId: '', buildingId: '', unitId: '', sourceType: 'Tenant', sourceId: '' };
-        try {
-          parsed = typeof i.description === 'string' ? JSON.parse(i.description) : (i.description || {});
-        } catch {
-          parsed.propertyName = i.description || 'Property';
-        }
-        return {
-          id: i.id,
-          category: i.category || 'Rent Revenue',
-          amount: i.amount || 0,
-          clearingDate: i.date ? i.date.split('T')[0] : 'N/A',
-          residentName: parsed.tenantName || i.tenantName || 'Resident',
-          propertyLocation: parsed.propertyName || i.propertyName || 'Property',
-          status: i.status || 'Cleared'
-        };
-      });
-      setIncomeList(parsedList);
+      setIncomeList(parseIncomeRecords(rawList));
     } catch (e) {
       console.log('Failed fetching incomes:', e.message);
       setIncomeList([]);
@@ -451,40 +423,7 @@ export const ManagerAccountingScreen = ({ initialTab = 'coa', onNavigate, onBack
       if (showLoading) setLoading(true);
       const res = await apiClient.get('/portal/expenses', logout, refreshAccessToken);
       const rawList = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
-      const isDemo = isDemoManager();
-      const userCompanyId = getActiveCompanyId();
-
-      const filteredList = rawList.filter((e) => {
-        let parsed = {};
-        try {
-          parsed = typeof e.description === 'string' ? JSON.parse(e.description) : (e.description || {});
-        } catch {
-          parsed = {};
-        }
-        if (userCompanyId && parsed.companyId !== userCompanyId) return false;
-        if (!isDemo && ['Sunset Heights', 'Highland Tower', 'Grand View Apartments', 'Property'].includes(parsed.propertyName) && !parsed.propertyId) return false;
-        return true;
-      });
-
-      const parsedList = filteredList.map((e) => {
-        let parsed = { vendorName: 'Vendor', propertyName: 'Property', propertyId: '', buildingId: '', unitId: '', payeeType: 'Vendor', payeeId: '' };
-        try {
-          parsed = typeof e.description === 'string' ? JSON.parse(e.description) : (e.description || {});
-        } catch {
-          parsed.vendorName = e.description || 'Vendor';
-        }
-        return {
-          id: e.id,
-          category: e.category || 'General Maintenance',
-          amountPaid: e.amount || 0,
-          expenseDate: e.date ? e.date.split('T')[0] : 'N/A',
-          vendorPartner: parsed.vendorName || e.vendorName || 'Vendor',
-          propertyLocation: parsed.propertyName || e.propertyName || 'Property',
-          status: 'Cleared',
-          approvalAction: 'Audited'
-        };
-      });
-      setExpenseList(parsedList);
+      setExpenseList(parseExpenseRecords(rawList));
     } catch (e) {
       console.log('Failed fetching expenses:', e.message);
       setExpenseList([]);
@@ -507,53 +446,76 @@ export const ManagerAccountingScreen = ({ initialTab = 'coa', onNavigate, onBack
         apiClient.get('/owners', logout, refreshAccessToken).catch(() => null),
         apiClient.get('/vendors', logout, refreshAccessToken).catch(() => null),
       ]);
-      if (props?.data || props) setProperties(Array.isArray(props?.data) ? props.data : (Array.isArray(props) ? props : []));
-      if (bldgs?.data || bldgs) setBuildings(Array.isArray(bldgs?.data) ? bldgs.data : (Array.isArray(bldgs) ? bldgs : []));
+      const rawProps = Array.isArray(props?.data) ? props.data : (Array.isArray(props) ? props : []);
+      const activeProps = rawProps.filter(isActiveAccountingRecord);
+      const activePropIds = new Set(activeProps.map((p) => p.id));
+      setProperties(activeProps);
+
+      const rawBldgs = Array.isArray(bldgs?.data) ? bldgs.data : (Array.isArray(bldgs) ? bldgs : []);
+      setBuildings(rawBldgs.filter((b) => isActiveAccountingRecord(b) && (!b.propertyId || activePropIds.has(b.propertyId))));
 
       const rawUnits = Array.isArray(unts?.data) ? unts.data : (Array.isArray(unts) ? unts : []);
-      const normalizedUnits = rawUnits.map((u) => ({
-        ...u,
-        id: u.id,
-        unitNumber: u.unitNumber || u.number || 'Unit',
-        propertyId: u.propertyId || u.property?.id || '',
-        buildingId: u.buildingId || u.building?.id || '',
-        status: u.status || 'Occupied',
-      }));
+      const normalizedUnits = rawUnits
+        .filter((u) => {
+          if (!isActiveAccountingRecord(u)) return false;
+          const pId = u.propertyId || u.property?.id || '';
+          return Boolean(pId && activePropIds.has(pId));
+        })
+        .map((u) => ({
+          ...u,
+          id: u.id,
+          unitNumber: u.unitNumber || u.number || 'Unit',
+          propertyId: u.propertyId || u.property?.id || '',
+          buildingId: u.buildingId || u.building?.id || '',
+          status: u.status || 'Occupied',
+        }));
+      const activeUnitIds = new Set(normalizedUnits.map((u) => u.id));
       setUnits(normalizedUnits);
 
       const rawTenants = Array.isArray(tnts?.data) ? tnts.data : (Array.isArray(tnts) ? tnts : []);
-      const normalizedTenants = rawTenants.map((t) => {
-        const uId = t.unitId || t.unit?.id || '';
-        const matchingUnit = normalizedUnits.find(u => u.id === uId);
-        const pId = t.propertyId || t.unit?.propertyId || t.unit?.property?.id || matchingUnit?.propertyId || '';
-        const bId = t.buildingId || t.unit?.buildingId || matchingUnit?.buildingId || '';
-        const uNum = t.unit?.unitNumber || matchingUnit?.unitNumber || t.unitNumber || '';
-        const fName = t.firstName || '';
-        const lName = t.lastName || '';
-        const fullName = `${fName} ${lName}`.trim() || t.name || 'Tenant';
-        return {
-          ...t,
-          id: t.id,
-          firstName: fName,
-          lastName: lName,
-          name: fullName,
-          unitId: uId,
-          propertyId: pId,
-          buildingId: bId,
-          unitNumber: uNum,
-        };
-      });
+      const normalizedTenants = rawTenants
+        .filter((t) => {
+          if (!isActiveAccountingRecord(t)) return false;
+          const uId = t.unitId || t.unit?.id || '';
+          if (!uId || !activeUnitIds.has(uId)) return false;
+          const matchingUnit = normalizedUnits.find((u) => u.id === uId);
+          const pId = t.propertyId || t.unit?.propertyId || t.unit?.property?.id || matchingUnit?.propertyId || '';
+          return Boolean(pId && activePropIds.has(pId));
+        })
+        .map((t) => {
+          const uId = t.unitId || t.unit?.id || '';
+          const matchingUnit = normalizedUnits.find((u) => u.id === uId);
+          const pId = t.propertyId || t.unit?.propertyId || t.unit?.property?.id || matchingUnit?.propertyId || '';
+          const bId = t.buildingId || t.unit?.buildingId || matchingUnit?.buildingId || '';
+          const uNum = t.unit?.unitNumber || matchingUnit?.unitNumber || t.unitNumber || '';
+          const fName = t.firstName || '';
+          const lName = t.lastName || '';
+          const fullName = `${fName} ${lName}`.trim() || t.name || 'Tenant';
+          return {
+            ...t,
+            id: t.id,
+            firstName: fName,
+            lastName: lName,
+            name: fullName,
+            unitId: uId,
+            propertyId: pId,
+            buildingId: bId,
+            unitNumber: uNum,
+          };
+        });
       setTenants(normalizedTenants);
       
       const staffList = staffRes?.data || staffRes || [];
-      const filteredStaff = Array.isArray(staffList) ? staffList.filter(u => u.role === 'Maintenance Staff' || u.role === 'Maintenance') : [];
+      const filteredStaff = Array.isArray(staffList)
+        ? staffList.filter((u) => isActiveAccountingRecord(u) && (u.role === 'Maintenance Staff' || u.role === 'Maintenance'))
+        : [];
       setStaff(filteredStaff);
 
       const rawOwners = Array.isArray(ownersRes) ? ownersRes : (ownersRes?.data || []);
-      setOwners(rawOwners);
+      setOwners(rawOwners.filter((o) => isActiveAccountingRecord(o) && activeProps.some((p) => p.ownerId === o.id)));
 
       const rawVendors = Array.isArray(vendorsRes) ? vendorsRes : (vendorsRes?.data || []);
-      setVendors(rawVendors);
+      setVendors(rawVendors.filter(isActiveAccountingRecord));
     } catch (e) {
       console.log('Failed loading selections:', e.message);
     }
@@ -885,11 +847,11 @@ export const ManagerAccountingScreen = ({ initialTab = 'coa', onNavigate, onBack
     setSearchQuery('');
     setSelectedType('');
     if (activeTab === 'dashboard') {
-      fetchCoaList(false);
+      fetchCoaList(false, true);
       fetchIncomeTransactions(false);
       fetchExpensesList(false);
     } else if (activeTab === 'coa') {
-      fetchCoaList();
+      fetchCoaList(true, false);
     } else if (activeTab === 'income') {
       fetchIncomeTransactions();
     } else if (activeTab === 'expenses') {
@@ -900,11 +862,11 @@ export const ManagerAccountingScreen = ({ initialTab = 'coa', onNavigate, onBack
   const handleRefresh = () => {
     setRefreshing(true);
     if (activeTab === 'dashboard') {
-      fetchCoaList(false);
+      fetchCoaList(false, true);
       fetchIncomeTransactions(false);
       fetchExpensesList(false);
     } else if (activeTab === 'coa') {
-      fetchCoaList(false);
+      fetchCoaList(false, false);
     } else if (activeTab === 'income') {
       fetchIncomeTransactions(false);
     } else if (activeTab === 'expenses') {
@@ -1122,9 +1084,14 @@ export const ManagerAccountingScreen = ({ initialTab = 'coa', onNavigate, onBack
       }
 
       const chosenProp = properties.find((p) => p.id === resolvedPropertyId);
+      if (!chosenProp) {
+        Alert.alert('Validation Error', 'Selected property or tenant is inactive or deleted.');
+        setSubmitting(false);
+        return;
+      }
 
       const description = JSON.stringify({
-        propertyName: chosenProp ? chosenProp.name : 'Property',
+        propertyName: chosenProp.name,
         tenantName: resolvedName,
         propertyId: resolvedPropertyId,
         buildingId: resolvedBuildingId,
@@ -1256,10 +1223,15 @@ export const ManagerAccountingScreen = ({ initialTab = 'coa', onNavigate, onBack
       }
 
       const chosenProp = properties.find((p) => p.id === resolvedPropertyId);
+      if (!chosenProp) {
+        Alert.alert('Validation Error', 'Selected property or tenant is inactive or deleted.');
+        setSubmitting(false);
+        return;
+      }
 
       const description = JSON.stringify({
         vendorName: payeeName,
-        propertyName: chosenProp ? chosenProp.name : 'Property',
+        propertyName: chosenProp.name,
         propertyId: resolvedPropertyId,
         buildingId: resolvedBuildingId,
         unitId: resolvedUnitId,
@@ -1389,12 +1361,10 @@ export const ManagerAccountingScreen = ({ initialTab = 'coa', onNavigate, onBack
       }
 
       case 'tenant': {
-        const assignedTenants = tenants.filter(t => t.unitId || t.unit?.id);
-        const listToUse = assignedTenants.length > 0 ? assignedTenants : tenants;
-        if (listToUse.length === 0) {
-          return [{ value: '', label: 'No Tenants Found' }];
+        if (tenants.length === 0) {
+          return [{ value: '', label: 'No Active Tenants Found' }];
         }
-        return listToUse.map(t => ({
+        return tenants.map(t => ({
           value: t.id,
           label: `${t.firstName || ''} ${t.lastName || ''}`.trim() || t.name || 'Tenant',
         }));
@@ -1439,7 +1409,7 @@ export const ManagerAccountingScreen = ({ initialTab = 'coa', onNavigate, onBack
         const combined = [...staffOpts, ...vendorOpts];
         if (combined.length > 0) return combined;
         return [
-          { value: 'staff-maint-1', label: 'David' },
+          { value: '', label: 'No Active Staff / Vendors Found' },
         ];
       }
 
@@ -1638,11 +1608,11 @@ export const ManagerAccountingScreen = ({ initialTab = 'coa', onNavigate, onBack
   // Filter listings
   const filteredCoA = coaList.filter(item => {
     if (!item) return false;
-    const text = `${item.accountNumber || item.accountCode || ''} ${item.accountName || ''} ${item.accountType || item.type || ''}`.toLowerCase();
+    const text = `${item.partyName || ''} ${item.propertyLocation || ''} ${item.category || ''} ${item.entryType || ''} ${item.date || ''}`.toLowerCase();
     const q = searchQuery.toLowerCase().trim();
     const matchesSearch = !q || text.includes(q);
-    const itemType = (item.accountType || item.type || '').toLowerCase();
-    const matchesType = !selectedType || selectedType === 'ALL' || itemType.includes(selectedType.toLowerCase().replace(/s$/, ''));
+    const itemType = (item.entryType || '').toLowerCase();
+    const matchesType = !selectedType || selectedType === 'ALL' || itemType === selectedType.toLowerCase();
     return matchesSearch && matchesType;
   });
 
@@ -1860,7 +1830,24 @@ export const ManagerAccountingScreen = ({ initialTab = 'coa', onNavigate, onBack
                 />
               </TouchableOpacity>
 
-              {/* Post/Create buttons for CoA, Income, and Expenses hidden per user request */}
+              {/* CoA create button remains hidden (matching Web); Income & Expense create buttons active */}
+              {(activeTab === 'income' || activeTab === 'expenses') && (
+                <TouchableOpacity
+                  style={styles.addBtn}
+                  onPress={() => {
+                    if (activeTab === 'income') setCreateIncomeOpen(true);
+                    else setCreateExpenseOpen(true);
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="add" size={17} color="#0f172a" />
+                  <Text style={styles.addBtnText} allowFontScaling={false}>
+                    {activeTab === 'income'
+                      ? (language === 'es' ? 'Ingreso' : language === 'hi' ? 'आय' : 'Income')
+                      : (language === 'es' ? 'Gasto' : language === 'hi' ? 'व्यय' : 'Expense')}
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
 
             {/* Active Filter Pill */}
@@ -2040,53 +2027,81 @@ export const ManagerAccountingScreen = ({ initialTab = 'coa', onNavigate, onBack
                 {filteredCoA.length === 0 ? (
                   <View style={styles.emptyCard}>
                     <Ionicons name="journal-outline" size={40} color="#64748b" />
-                    <Text style={styles.emptyTitle} allowFontScaling={false}>No Chart of Accounts</Text>
-                    <Text style={styles.emptyDesc} allowFontScaling={false}>No ledger account journals found matching your filter.</Text>
+                    <Text style={styles.emptyTitle} allowFontScaling={false}>No Transactions Found</Text>
+                    <Text style={styles.emptyDesc} allowFontScaling={false}>No Income or Expense entries match your filter yet.</Text>
                   </View>
                 ) : (
-                  filteredCoA.map((item) => (
-                    <TouchableOpacity
-                      key={item.id}
-                      style={styles.dataCard}
-                      onPress={() => setSelectedCoaDetail(item)}
-                      activeOpacity={0.8}
-                    >
-                      <View style={styles.cardHeader}>
-                        <View style={styles.accountNumberBadge}>
-                          <Text style={styles.accountNumberText} allowFontScaling={false}>
-                            {item.accountNumber || item.accountCode || '----'}
+                  filteredCoA.map((item) => {
+                    const isIncome = item.entryType === 'Income';
+                    return (
+                      <TouchableOpacity
+                        key={item.id}
+                        style={styles.dataCard}
+                        onPress={() => setSelectedCoaDetail(item)}
+                        activeOpacity={0.8}
+                      >
+                        <View style={styles.cardHeader}>
+                          <View style={isIncome ? styles.incomeIconBadge : styles.expenseIconBadge}>
+                            <Ionicons
+                              name={isIncome ? 'trending-up-outline' : 'trending-down-outline'}
+                              size={16}
+                              color={isIncome ? '#10b981' : '#f43f5e'}
+                            />
+                          </View>
+                          <View style={{ flex: 1, marginLeft: 10, marginRight: 8 }}>
+                            <Text style={styles.cardTitle} allowFontScaling={false} numberOfLines={1}>
+                              {item.partyName || (isIncome ? 'Resident' : 'Vendor')}
+                            </Text>
+                            <Text style={styles.cardSubTitle} allowFontScaling={false} numberOfLines={1}>
+                              {item.propertyLocation || 'Property'}
+                            </Text>
+                          </View>
+                          <Text
+                            style={isIncome ? styles.incomeAmountText : styles.expenseAmountText}
+                            allowFontScaling={false}
+                          >
+                            {isIncome ? '+' : '-'}${Number(item.amount || 0).toLocaleString()}
                           </Text>
                         </View>
-                        <Text style={[styles.cardTitle, { flex: 1, marginHorizontal: 8 }]} allowFontScaling={false} numberOfLines={1}>
-                          {item.accountName || 'Ledger Account'}
-                        </Text>
-                        <View style={{ backgroundColor: isDarkMode ? 'rgba(148, 163, 184, 0.15)' : '#f1f5f9', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
-                          <Text style={{ fontSize: 10, fontWeight: '800', color: isDarkMode ? '#94a3b8' : '#64748b', textTransform: 'uppercase' }} allowFontScaling={false}>
-                            LIVE FEED
-                          </Text>
-                        </View>
-                      </View>
-                      <View style={styles.cardDivider} />
-                      <View style={styles.cardDetailRow}>
-                        <View style={styles.detailItem}>
-                          <Text style={styles.detailLabel} allowFontScaling={false}>Type</Text>
-                          <Text style={styles.detailValue} allowFontScaling={false}>{item.accountType || item.type || 'Income'}</Text>
-                        </View>
-                        <View style={styles.detailItem}>
-                          <Text style={styles.detailLabel} allowFontScaling={false}>Balance</Text>
-                          <Text style={[styles.detailValue, { color: '#38bdf8', fontWeight: '800' }]} allowFontScaling={false}>
-                            ${item.balance !== undefined ? Number(item.balance).toLocaleString() : '0'}
-                          </Text>
-                        </View>
-                        <View style={styles.detailItem}>
-                          <Text style={styles.detailLabel} allowFontScaling={false}>Status</Text>
-                          <View style={styles.statusBadgeActive}>
-                            <Text style={styles.statusTextActive} allowFontScaling={false}>{item.status || 'Active'}</Text>
+                        <View style={styles.cardDivider} />
+                        <View style={styles.cardDetailRow}>
+                          <View style={styles.detailItem}>
+                            <Text style={styles.detailLabel} allowFontScaling={false}>Date</Text>
+                            <Text style={styles.detailValue} allowFontScaling={false}>{item.date || 'N/A'}</Text>
+                          </View>
+                          <View style={styles.detailItem}>
+                            <Text style={styles.detailLabel} allowFontScaling={false}>Category</Text>
+                            <View
+                              style={
+                                isIncome
+                                  ? styles.categoryChip
+                                  : [styles.categoryChip, { backgroundColor: 'rgba(244, 63, 94, 0.12)', borderColor: 'rgba(244, 63, 94, 0.25)' }]
+                              }
+                            >
+                              <Text
+                                style={isIncome ? styles.categoryChipText : [styles.categoryChipText, { color: '#f43f5e' }]}
+                                allowFontScaling={false}
+                              >
+                                {item.category}
+                              </Text>
+                            </View>
+                          </View>
+                          <View style={styles.detailItem}>
+                            <Text style={styles.detailLabel} allowFontScaling={false}>Type</Text>
+                            <Text
+                              style={[
+                                styles.detailValue,
+                                { color: isIncome ? '#10b981' : '#f43f5e', fontWeight: '800' },
+                              ]}
+                              allowFontScaling={false}
+                            >
+                              {item.entryType}
+                            </Text>
                           </View>
                         </View>
-                      </View>
-                    </TouchableOpacity>
-                  ))
+                      </TouchableOpacity>
+                    );
+                  })
                 )}
               </View>
             )}
@@ -2235,7 +2250,7 @@ export const ManagerAccountingScreen = ({ initialTab = 'coa', onNavigate, onBack
 
             <ScrollView style={{ paddingVertical: 12 }} showsVerticalScrollIndicator={false}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {activeTab === 'coa' && ['ALL', 'Income', 'Expenses', 'Assets', 'Liabilities', 'Equity'].map((t) => (
+                {activeTab === 'coa' && ['ALL', 'Income', 'Expenses'].map((t) => (
                   <TouchableOpacity
                     key={t}
                     style={[styles.filterChip, (selectedType === t || (!selectedType && t === 'ALL')) && styles.filterChipActive]}
@@ -3034,23 +3049,25 @@ export const ManagerAccountingScreen = ({ initialTab = 'coa', onNavigate, onBack
         </View>
       </Modal>
 
-      {/* --- CHART OF ACCOUNTS DETAILS MODAL --- */}
+      {/* --- READ-ONLY TRANSACTION SUMMARY MODAL --- */}
       <Modal visible={!!selectedCoaDetail} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, { maxHeight: '85%' }]}>
             <View style={[styles.modalHeader, { alignItems: 'flex-start' }]}>
               <View style={{ flexDirection: 'row', alignItems: 'flex-start', flex: 1, marginRight: 10 }}>
-                <View style={[styles.accountNumberBadge, { marginRight: 10, paddingHorizontal: 8, marginTop: 2 }]}>
-                  <Text style={styles.accountNumberText} allowFontScaling={false}>
-                    {selectedCoaDetail?.accountNumber || selectedCoaDetail?.accountCode || '----'}
-                  </Text>
+                <View style={[selectedCoaDetail?.entryType === 'Income' ? styles.incomeIconBadge : styles.expenseIconBadge, { marginRight: 10, marginTop: 2 }]}>
+                  <Ionicons
+                    name={selectedCoaDetail?.entryType === 'Income' ? 'trending-up-outline' : 'trending-down-outline'}
+                    size={16}
+                    color={selectedCoaDetail?.entryType === 'Income' ? '#10b981' : '#f43f5e'}
+                  />
                 </View>
                 <View style={{ flex: 1, flexShrink: 1 }}>
                   <Text style={[styles.modalTitle, { lineHeight: 22, flexShrink: 1 }]} numberOfLines={2} allowFontScaling={false}>
-                    {selectedCoaDetail?.accountName || 'Ledger Account'}
+                    {selectedCoaDetail?.partyName || 'Transaction'}
                   </Text>
                   <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 3 }} allowFontScaling={false}>
-                    {selectedCoaDetail?.accountType || selectedCoaDetail?.type || 'Account'}
+                    {selectedCoaDetail?.entryType || 'Entry'} · {selectedCoaDetail?.category || 'General'}
                   </Text>
                 </View>
               </View>
@@ -3062,25 +3079,40 @@ export const ManagerAccountingScreen = ({ initialTab = 'coa', onNavigate, onBack
             <ScrollView style={styles.modalForm} contentContainerStyle={{ paddingBottom: 20 }} showsVerticalScrollIndicator={false}>
               <View style={{ alignItems: 'center', paddingVertical: 18, borderBottomWidth: 1, borderBottomColor: isDarkMode ? '#334155' : '#f1f5f9' }}>
                 <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5 }} allowFontScaling={false}>
-                  CURRENT ACCOUNT BALANCE
+                  {selectedCoaDetail?.entryType === 'Income' ? 'INCOME AMOUNT' : 'EXPENSE AMOUNT'}
                 </Text>
-                <Text style={{ fontSize: 32, fontWeight: '900', color: '#38bdf8', marginTop: 4 }} allowFontScaling={false}>
-                  ${Number(selectedCoaDetail?.balance || selectedCoaDetail?.currentBalance || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                <Text
+                  style={{
+                    fontSize: 32,
+                    fontWeight: '900',
+                    color: selectedCoaDetail?.entryType === 'Income' ? '#10b981' : '#f43f5e',
+                    marginTop: 4,
+                  }}
+                  allowFontScaling={false}
+                >
+                  {selectedCoaDetail?.entryType === 'Income' ? '+' : '-'}${Number(selectedCoaDetail?.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </Text>
               </View>
 
               <View style={{ paddingVertical: 12 }}>
                 <View style={[styles.cardDetailRow, { paddingVertical: 8 }]}>
-                  <Text style={styles.detailLabel} allowFontScaling={false}>Account Number</Text>
+                  <Text style={styles.detailLabel} allowFontScaling={false}>Date</Text>
                   <Text style={[styles.detailValue, { fontWeight: '700', color: colors.textPrimary }]} allowFontScaling={false}>
-                    {selectedCoaDetail?.accountNumber || selectedCoaDetail?.accountCode || '—'}
+                    {selectedCoaDetail?.date || 'N/A'}
                   </Text>
                 </View>
 
                 <View style={[styles.cardDetailRow, { paddingVertical: 8 }]}>
-                  <Text style={styles.detailLabel} allowFontScaling={false}>Account Category</Text>
+                  <Text style={styles.detailLabel} allowFontScaling={false}>Property</Text>
                   <Text style={[styles.detailValue, { color: colors.textSecondary }]} allowFontScaling={false}>
-                    {selectedCoaDetail?.accountType || selectedCoaDetail?.type || 'Asset'}
+                    {selectedCoaDetail?.propertyLocation || 'Property'}
+                  </Text>
+                </View>
+
+                <View style={[styles.cardDetailRow, { paddingVertical: 8 }]}>
+                  <Text style={styles.detailLabel} allowFontScaling={false}>Category</Text>
+                  <Text style={[styles.detailValue, { color: colors.textSecondary }]} allowFontScaling={false}>
+                    {selectedCoaDetail?.category || 'General'}
                   </Text>
                 </View>
 
@@ -3088,19 +3120,10 @@ export const ManagerAccountingScreen = ({ initialTab = 'coa', onNavigate, onBack
                   <Text style={styles.detailLabel} allowFontScaling={false}>Status</Text>
                   <View style={styles.statusBadgeActive}>
                     <Text style={styles.statusTextActive} allowFontScaling={false}>
-                      {selectedCoaDetail?.status || 'Active'}
+                      {selectedCoaDetail?.status || 'Cleared'}
                     </Text>
                   </View>
                 </View>
-
-                {selectedCoaDetail?.description ? (
-                  <View style={{ marginTop: 12, padding: 12, borderRadius: 10, backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc', borderWidth: 1, borderColor: isDarkMode ? '#334155' : '#e2e8f0' }}>
-                    <Text style={styles.detailLabel} allowFontScaling={false}>Description / Scope</Text>
-                    <Text style={{ fontSize: 13, color: colors.textSecondary, marginTop: 4 }} allowFontScaling={false}>
-                      {selectedCoaDetail.description}
-                    </Text>
-                  </View>
-                ) : null}
               </View>
 
               <View style={[styles.modalActions, { borderTopWidth: 0, marginTop: 12 }]}>
@@ -3108,7 +3131,7 @@ export const ManagerAccountingScreen = ({ initialTab = 'coa', onNavigate, onBack
                   style={[styles.cancelBtn, { flex: 1 }]}
                   onPress={() => setSelectedCoaDetail(null)}
                 >
-                  <Text style={styles.cancelBtnText} allowFontScaling={false}>Close Account</Text>
+                  <Text style={styles.cancelBtnText} allowFontScaling={false}>Close</Text>
                 </TouchableOpacity>
               </View>
             </ScrollView>

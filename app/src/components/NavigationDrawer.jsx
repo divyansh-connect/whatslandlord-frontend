@@ -13,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore, useThemeStore } from '../store/useStore';
 import { useThemeColors } from '../theme';
+import { PlanUpgradeBadge } from './PlanUpgradeBadge';
 
 export const NavigationDrawer = ({ visible, onClose, activeScreen, activeTab, onSelectScreen }) => {
   const { user, logout } = useAuthStore();
@@ -289,6 +290,11 @@ export const NavigationDrawer = ({ visible, onClose, activeScreen, activeTab, on
             </View>
 
             <View style={styles.divider} />
+
+            <PlanUpgradeBadge
+              variant="drawer"
+              onNavigateToPlans={() => handleSelect('billing')}
+            />
 
             {/* Scrollable Navigation Menu (Exact Photo 3 Clean Text Lines) */}
             <ScrollView

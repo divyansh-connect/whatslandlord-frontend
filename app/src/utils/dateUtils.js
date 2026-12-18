@@ -30,3 +30,12 @@ export function formatDateOnlyNY(val, fallback = 'N/A') {
   return str;
 }
 
+export function formatNotificationDateTime(rawDate, fallback = 'Recent') {
+  if (!rawDate) return fallback;
+  const d = new Date(rawDate);
+  if (Number.isNaN(d.getTime())) return fallback;
+  const datePart = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+  const timePart = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return `${datePart}, ${timePart}`;
+}
+

@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import apiClient from '../api/client';
 import { useAuthStore, useThemeStore, useNotificationStore } from '../store/useStore';
 import { useThemeColors } from '../theme';
+import { formatNotificationDateTime } from '../utils/dateUtils';
 
 // Helper to determine notification category/module (Exact match with Web getNotificationModule)
 export const getNotificationModule = (item) => {
@@ -160,7 +161,7 @@ export const NotificationsScreen = ({ onNavigate, onBack }) => {
         message: n.message || '',
         read: Boolean(n.read || n.isRead),
         time: n.createdAt
-          ? new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          ? formatNotificationDateTime(n.createdAt)
           : (n.time || n.timestamp || 'Recent'),
       }));
 
