@@ -379,8 +379,8 @@ export const LoginScreen = () => {
                                 return;
                               }
                               try {
-                                const checkRes = await apiClient.post('/auth/check-email', { email: signupForm.email });
-                                if (checkRes && checkRes.exists) {
+                                const checkRes = await apiClient.post('/auth/check-email', { email: signupForm.email.trim() });
+                                if (checkRes?.data?.exists || checkRes?.exists) {
                                   setSignupError('This email is already registered. Please sign in.');
                                   return;
                                 }
@@ -764,17 +764,14 @@ export const LoginScreen = () => {
                                 try {
                                   const payload = {
                                     ...signupForm,
+                                    email: signupForm.email.trim(),
                                     companyId: signupForm.selectedProperty?.companyId || selectedUnit?.companyId,
                                     property: signupForm.selectedProperty?.name || selectedUnit?.propertyName,
                                     propertyId: signupForm.selectedProperty?.id || selectedUnit?.propertyId,
                                     unitId: selectedUnit?.unitId || undefined,
                                     unitNumber: selectedUnit?.unitNumber || undefined,
                                   };
-                                  try {
-                                    await apiClient.post('/auth/tenant-signup', payload);
-                                  } catch (e1) {
-                                    await apiClient.post('/applications', payload);
-                                  }
+                                  await apiClient.post('/auth/tenant-signup', payload);
                                   setIsSubmittingSignup(false);
                                   setSignupModalVisible(false);
                                   setSignupStep(1);
@@ -784,7 +781,12 @@ export const LoginScreen = () => {
                                   );
                                 } catch (err) {
                                   setIsSubmittingSignup(false);
-                                  setSignupError(err?.message || 'Submission failed. Please try again.');
+                                  const rawMsg = String(err?.message || '');
+                                  setSignupError(
+                                    /already|unique|duplicate/i.test(rawMsg)
+                                      ? 'This email is already registered. Please sign in.'
+                                      : (rawMsg || 'Submission failed. Please try again.')
+                                  );
                                 }
                               }}
                             >

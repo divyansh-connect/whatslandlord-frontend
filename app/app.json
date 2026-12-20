@@ -2,7 +2,7 @@
   "expo": {
     "name": "WhatsLandlord",
     "slug": "whatslandlord",
-    "version": "1.0.4",
+    "version": "1.0.5",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
@@ -14,11 +14,11 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.essencedivine.whatslandlord",
-      "buildNumber": "5"
+      "buildNumber": "14"
     },
     "android": {
       "package": "com.essencedivine.whatslandlord",
-      "versionCode": 5,
+      "versionCode": 14,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0f172a"
@@ -33,9 +33,9 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "f155f302-3b4e-452f-b3c4-842f2f71695d"
+        "projectId": "d4ea7773-1461-4c56-93fb-fb7a296f1573"
       }
     },
-    "owner": "essence-divine"
+    "owner": "divinedivyansh"
   }
 }
