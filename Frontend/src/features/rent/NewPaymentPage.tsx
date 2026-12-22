@@ -693,16 +693,18 @@ export const NewPaymentPage: React.FC = () => {
           </div>
         </div>
 
-        {/* --- SECTION 3: ALLOCATIONS --- */}
-        <div className="space-y-4">
-          <h3 className="font-bold text-sm text-foreground uppercase border-b pb-2">Billing Allocations</h3>
-          <div className="grid grid-cols-4 gap-4">
-            <CurrencyInput label="Rent ($)" {...register('allocRent', { valueAsNumber: true })} />
-            <CurrencyInput label="Utilities ($)" {...register('allocUtilities', { valueAsNumber: true })} />
-            <CurrencyInput label="Parking ($)" {...register('allocParking', { valueAsNumber: true })} />
-            <CurrencyInput label="Pet Fee ($)" {...register('allocPet', { valueAsNumber: true })} />
+        {/* --- SECTION 3: ALLOCATIONS (Hidden in UI) --- */}
+        {false && (
+          <div className="space-y-4">
+            <h3 className="font-bold text-sm text-foreground uppercase border-b pb-2">Billing Allocations</h3>
+            <div className="grid grid-cols-4 gap-4">
+              <CurrencyInput label="Rent ($)" {...register('allocRent', { valueAsNumber: true })} />
+              <CurrencyInput label="Utilities ($)" {...register('allocUtilities', { valueAsNumber: true })} />
+              <CurrencyInput label="Parking ($)" {...register('allocParking', { valueAsNumber: true })} />
+              <CurrencyInput label="Pet Fee ($)" {...register('allocPet', { valueAsNumber: true })} />
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Notes */}
         <div className="space-y-1">

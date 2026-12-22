@@ -114,16 +114,8 @@ export const PropertyDetailsPage: React.FC = () => {
     );
   }
 
-  // Derived Dynamic Values matching Rent Roll & Lease agreements
-  const occupiedUnits = propertyUnits.filter((u) => {
-    const isOcc = u.status === 'Occupied';
-    const hasActiveLease = propertyLeases.some((l: any) => 
-      (l.unitId === u.id || l.unit?.id === u.id) && 
-      (l.status === 'Active' || l.status === 'Pending_Move_In' || l.status === 'Pending')
-    );
-    const hasTenant = propertyTenants.some((t: any) => t.unitId === u.id);
-    return isOcc || hasActiveLease || hasTenant;
-  }).length;
+  // Derived Dynamic Values matching unit status 1:1 across Dashboard & App
+  const occupiedUnits = propertyUnits.filter((u) => String(u.status || '').toLowerCase() === 'occupied').length;
   const vacantUnits = Math.max(0, propertyUnits.length - occupiedUnits);
 
   // Dynamic Revenue matching Rent Roll Report

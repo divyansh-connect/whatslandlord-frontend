@@ -247,11 +247,7 @@ export const MetricDetailsModal: React.FC<MetricDetailsModalProps> = ({
       // 3. OCCUPIED UNITS
       case 'occupiedUnits': {
         const occupiedList = activeUnits
-          .filter((u: any) => {
-            const uStatus = String(u.status || '').toLowerCase();
-            const hasActiveLease = leases.some((l: any) => (l.unitId === u.id || l.unit?.id === u.id) && (l.status === 'Active' || l.status === 'Pending_Move_In' || l.status === 'Pending'));
-            return uStatus === 'occupied' || hasActiveLease;
-          })
+          .filter((u: any) => String(u.status || '').toLowerCase() === 'occupied')
           .map((u: any) => {
             const tenant = tenants.find((t: any) => t.unitId === u.id || t.id === u.tenantId);
             const prop = properties.find((p: any) => p.id === u.propertyId || p.name === u.propertyName);
@@ -303,11 +299,7 @@ export const MetricDetailsModal: React.FC<MetricDetailsModalProps> = ({
       // 4. VACANT UNITS
       case 'vacantUnits': {
         const vacantList = activeUnits
-          .filter((u: any) => {
-            const uStatus = String(u.status || '').toLowerCase();
-            const hasActiveLease = leases.some((l: any) => (l.unitId === u.id || l.unit?.id === u.id) && (l.status === 'Active' || l.status === 'Pending_Move_In' || l.status === 'Pending'));
-            return uStatus !== 'occupied' && !hasActiveLease;
-          })
+          .filter((u: any) => String(u.status || '').toLowerCase() !== 'occupied')
           .map((u: any) => {
             const prop = properties.find((p: any) => p.id === u.propertyId || p.name === u.propertyName);
             return {
