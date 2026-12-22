@@ -1383,6 +1383,10 @@ export const PropertiesScreen = ({
             }
             return sum;
           }, 0);
+          const effectivePaid = inv ? Math.max(paidSum, Number(inv.paidAmount || 0)) : paidSum;
+          const isInvoiceAlreadyPaid = Boolean(
+            inv && (inv.status === 'Paid' || (Number(inv.balance ?? invAmount) <= 0.005 && Number(inv.amount || 0) > 0))
+          );
 
           const hasPartialFlag = monthPays.some((p) => {
             const st = String(p.status || '').toLowerCase();
@@ -1390,24 +1394,30 @@ export const PropertiesScreen = ({
             return st.includes('partial') || method.includes('partial');
           });
 
-          if (paidSum <= 0) {
+          if (isInvoiceAlreadyPaid || effectivePaid >= (invAmount || effectiveRent)) {
+            reconciledDetails[monthKey] = {
+              status: 'Paid',
+              paidAmount: effectiveRent || effectivePaid,
+              applyLateFee: false,
+            };
+          } else if (effectivePaid <= 0) {
             reconciledDetails[monthKey] = {
               status: 'Unpaid',
               paidAmount: 0,
               applyLateFee: hasLateFeeOnInvoice,
             };
             if (hasLateFeeOnInvoice) globalLateFee = true;
-          } else if (paidSum < effectiveRent || (hasPartialFlag && paidSum < invAmount)) {
+          } else if (effectivePaid < effectiveRent || (hasPartialFlag && effectivePaid < invAmount)) {
             reconciledDetails[monthKey] = {
               status: 'Partial',
-              paidAmount: paidSum,
+              paidAmount: effectivePaid,
               applyLateFee: hasLateFeeOnInvoice,
             };
             if (hasLateFeeOnInvoice) globalLateFee = true;
           } else {
             reconciledDetails[monthKey] = {
               status: 'Paid',
-              paidAmount: effectiveRent || paidSum,
+              paidAmount: effectiveRent || effectivePaid,
               applyLateFee: false,
             };
           }

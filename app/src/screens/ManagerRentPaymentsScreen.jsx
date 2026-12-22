@@ -3067,73 +3067,77 @@ export const ManagerRentPaymentsScreen = ({
                   onChangeText={setPayRefNo}
                 />
 
-                <Text style={styles.formSectionTitle} allowFontScaling={false}>BILLING ALLOCATIONS</Text>
+                {false && (
+                  <>
+                    <Text style={styles.formSectionTitle} allowFontScaling={false}>BILLING ALLOCATIONS</Text>
 
-                <View style={styles.rowFormGroup}>
-                  <View style={{ flex: 1, marginRight: 8 }}>
-                    <Text style={styles.formLabel} allowFontScaling={false}>RENT ($)</Text>
-                    <TextInput
-                      style={styles.formInput}
-                      placeholder="$ 1400"
-                      placeholderTextColor="#64748b"
-                      keyboardType="decimal-pad"
-                      value={allocRent}
-                      onChangeText={(val) => {
-                        setAllocRent(val);
-                        const sum = (parseFloat(val) || 0) + (parseFloat(allocUtilities) || 0) + (parseFloat(allocParking) || 0) + (parseFloat(allocPet) || 0);
-                        if (sum > 0) setPayAmount(String(sum));
-                      }}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.formLabel} allowFontScaling={false}>UTILITIES ($)</Text>
-                    <TextInput
-                      style={styles.formInput}
-                      placeholder="$ 100"
-                      placeholderTextColor="#64748b"
-                      keyboardType="decimal-pad"
-                      value={allocUtilities}
-                      onChangeText={(val) => {
-                        setAllocUtilities(val);
-                        const sum = (parseFloat(allocRent) || 0) + (parseFloat(val) || 0) + (parseFloat(allocParking) || 0) + (parseFloat(allocPet) || 0);
-                        if (sum > 0) setPayAmount(String(sum));
-                      }}
-                    />
-                  </View>
-                </View>
+                    <View style={styles.rowFormGroup}>
+                      <View style={{ flex: 1, marginRight: 8 }}>
+                        <Text style={styles.formLabel} allowFontScaling={false}>RENT ($)</Text>
+                        <TextInput
+                          style={styles.formInput}
+                          placeholder="$ 1400"
+                          placeholderTextColor="#64748b"
+                          keyboardType="decimal-pad"
+                          value={allocRent}
+                          onChangeText={(val) => {
+                            setAllocRent(val);
+                            const sum = (parseFloat(val) || 0) + (parseFloat(allocUtilities) || 0) + (parseFloat(allocParking) || 0) + (parseFloat(allocPet) || 0);
+                            if (sum > 0) setPayAmount(String(sum));
+                          }}
+                        />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.formLabel} allowFontScaling={false}>UTILITIES ($)</Text>
+                        <TextInput
+                          style={styles.formInput}
+                          placeholder="$ 100"
+                          placeholderTextColor="#64748b"
+                          keyboardType="decimal-pad"
+                          value={allocUtilities}
+                          onChangeText={(val) => {
+                            setAllocUtilities(val);
+                            const sum = (parseFloat(allocRent) || 0) + (parseFloat(val) || 0) + (parseFloat(allocParking) || 0) + (parseFloat(allocPet) || 0);
+                            if (sum > 0) setPayAmount(String(sum));
+                          }}
+                        />
+                      </View>
+                    </View>
 
-                <View style={styles.rowFormGroup}>
-                  <View style={{ flex: 1, marginRight: 8 }}>
-                    <Text style={styles.formLabel} allowFontScaling={false}>PARKING ($)</Text>
-                    <TextInput
-                      style={styles.formInput}
-                      placeholder="$ 0"
-                      placeholderTextColor="#64748b"
-                      keyboardType="decimal-pad"
-                      value={allocParking}
-                      onChangeText={(val) => {
-                        setAllocParking(val);
-                        const sum = (parseFloat(allocRent) || 0) + (parseFloat(allocUtilities) || 0) + (parseFloat(val) || 0) + (parseFloat(allocPet) || 0);
-                        if (sum > 0) setPayAmount(String(sum));
-                      }}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.formLabel} allowFontScaling={false}>PET FEE ($)</Text>
-                    <TextInput
-                      style={styles.formInput}
-                      placeholder="$ 0"
-                      placeholderTextColor="#64748b"
-                      keyboardType="decimal-pad"
-                      value={allocPet}
-                      onChangeText={(val) => {
-                        setAllocPet(val);
-                        const sum = (parseFloat(allocRent) || 0) + (parseFloat(allocUtilities) || 0) + (parseFloat(allocParking) || 0) + (parseFloat(val) || 0);
-                        if (sum > 0) setPayAmount(String(sum));
-                      }}
-                    />
-                  </View>
-                </View>
+                    <View style={styles.rowFormGroup}>
+                      <View style={{ flex: 1, marginRight: 8 }}>
+                        <Text style={styles.formLabel} allowFontScaling={false}>PARKING ($)</Text>
+                        <TextInput
+                          style={styles.formInput}
+                          placeholder="$ 0"
+                          placeholderTextColor="#64748b"
+                          keyboardType="decimal-pad"
+                          value={allocParking}
+                          onChangeText={(val) => {
+                            setAllocParking(val);
+                            const sum = (parseFloat(allocRent) || 0) + (parseFloat(allocUtilities) || 0) + (parseFloat(val) || 0) + (parseFloat(allocPet) || 0);
+                            if (sum > 0) setPayAmount(String(sum));
+                          }}
+                        />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.formLabel} allowFontScaling={false}>PET FEE ($)</Text>
+                        <TextInput
+                          style={styles.formInput}
+                          placeholder="$ 0"
+                          placeholderTextColor="#64748b"
+                          keyboardType="decimal-pad"
+                          value={allocPet}
+                          onChangeText={(val) => {
+                            setAllocPet(val);
+                            const sum = (parseFloat(allocRent) || 0) + (parseFloat(allocUtilities) || 0) + (parseFloat(allocParking) || 0) + (parseFloat(val) || 0);
+                            if (sum > 0) setPayAmount(String(sum));
+                          }}
+                        />
+                      </View>
+                    </View>
+                  </>
+                )}
 
                 <Text style={styles.formLabel} allowFontScaling={false}>TRANSACTION NOTES</Text>
                 <TextInput
