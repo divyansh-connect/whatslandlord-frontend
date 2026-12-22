@@ -226,6 +226,8 @@ export const ManagerRentPaymentsScreen = ({
   const [allocParking, setAllocParking] = useState('');
   const [allocPet, setAllocPet] = useState('');
   const [payNotes, setPayNotes] = useState('');
+  const [selectedPayInvoiceIds, setSelectedPayInvoiceIds] = useState([]);
+  const [returnToRecordPayment, setReturnToRecordPayment] = useState(false);
 
   // 2. Create Invoice modal form states
   const [createInvoiceOpen, setCreateInvoiceOpen] = useState(false);
@@ -305,22 +307,121 @@ export const ManagerRentPaymentsScreen = ({
     }
   }, [invTenantId, tenants, units]);
 
-  // Auto-populate rent amount when tenant is selected in Record Payment Modal
-  useEffect(() => {
-    if (payTenantId) {
-      const selectedTenant = tenants.find((t) => t.id === payTenantId);
-      const rentAmount = Number(
-        selectedTenant?.unit?.rentAmount ||
-        selectedTenant?.rentAmount ||
-        selectedTenant?.unit?.rent ||
-        0
+  const payTenantUnpaidInvoices = useMemo(() => {
+    if (!payTenantId) return [];
+    return (invoicesList || [])
+      .filter((inv) => {
+        if (inv.tenantId !== payTenantId) return false;
+        const st = String(inv.status || '').toLowerCase().trim();
+        if (['paid', 'fully paid', 'fullypaid', 'void', 'cancelled'].includes(st)) return false;
+        const bal =
+          inv.balance !== undefined && inv.balance !== null
+            ? Number(inv.balance)
+            : Math.max(0, Number(inv.amount || 0) - Number(inv.paidAmount || 0));
+        return bal > 0.005;
+      })
+      .sort((a, b) => String(a.dueDate || '').localeCompare(String(b.dueDate || '')));
+  }, [invoicesList, payTenantId]);
+
+  const selectedPayInvoices = useMemo(
+    () => payTenantUnpaidInvoices.filter((inv) => selectedPayInvoiceIds.includes(inv.id)),
+    [payTenantUnpaidInvoices, selectedPayInvoiceIds]
+  );
+
+  const selectedPayTotalRemaining = useMemo(() => {
+    return (
+      Math.round(
+        selectedPayInvoices.reduce((sum, inv) => {
+          const bal =
+            inv.balance !== undefined && inv.balance !== null
+              ? Number(inv.balance)
+              : Math.max(0, Number(inv.amount || 0) - Number(inv.paidAmount || 0));
+          return sum + Math.max(0, bal);
+        }, 0) * 100
+      ) / 100
+    );
+  }, [selectedPayInvoices]);
+
+  const payAmountNumeric = parseFloat(payAmount || '0') || 0;
+
+  const payComputedAllocations = useMemo(() => {
+    let rem = Math.max(0, Math.round(payAmountNumeric * 100) / 100);
+    const list = [];
+    for (const inv of selectedPayInvoices) {
+      if (rem <= 0.005) break;
+      const bal = Math.max(
+        0,
+        inv.balance !== undefined && inv.balance !== null
+          ? Number(inv.balance)
+          : Number(inv.amount || 0) - Number(inv.paidAmount || 0)
       );
-      if (rentAmount > 0) {
-        setPayAmount(String(rentAmount));
-        setAllocRent(String(rentAmount));
+      const apply = Math.round(Math.min(rem, bal) * 100) / 100;
+      if (apply > 0) {
+        list.push({ invoiceId: inv.id, amount: apply, balance: bal });
+        rem = Math.round((rem - apply) * 100) / 100;
       }
     }
-  }, [payTenantId, tenants]);
+    return list;
+  }, [selectedPayInvoices, payAmountNumeric]);
+
+  const togglePayInvoice = (inv) => {
+    const exists = selectedPayInvoiceIds.includes(inv.id);
+    const nextIds = exists
+      ? selectedPayInvoiceIds.filter((id) => id !== inv.id)
+      : [...selectedPayInvoiceIds, inv.id];
+    setSelectedPayInvoiceIds(nextIds);
+
+    const nextInvoices = payTenantUnpaidInvoices.filter((i) => nextIds.includes(i.id));
+    const nextTotal =
+      Math.round(
+        nextInvoices.reduce((sum, i) => sum + Number(i.balance ?? i.amount ?? 0), 0) * 100
+      ) / 100;
+    setPayAmount(nextTotal > 0 ? String(nextTotal) : '');
+    setAllocRent(nextTotal > 0 ? String(nextTotal) : '');
+    if (nextInvoices[0]?.dueDate && nextInvoices[0].dueDate !== 'N/A') {
+      setPayDueDateRef(String(nextInvoices[0].dueDate).split('T')[0]);
+    }
+  };
+
+  const handleToggleAllPayInvoices = () => {
+    if (selectedPayInvoiceIds.length === payTenantUnpaidInvoices.length) {
+      setSelectedPayInvoiceIds([]);
+      setPayAmount('');
+      setAllocRent('');
+    } else {
+      const allIds = payTenantUnpaidInvoices.map((i) => i.id);
+      setSelectedPayInvoiceIds(allIds);
+      const allTotal =
+        Math.round(
+          payTenantUnpaidInvoices.reduce((sum, i) => sum + Number(i.balance ?? i.amount ?? 0), 0) * 100
+        ) / 100;
+      setPayAmount(allTotal > 0 ? String(allTotal) : '');
+      setAllocRent(allTotal > 0 ? String(allTotal) : '');
+      if (payTenantUnpaidInvoices[0]?.dueDate && payTenantUnpaidInvoices[0].dueDate !== 'N/A') {
+        setPayDueDateRef(String(payTenantUnpaidInvoices[0].dueDate).split('T')[0]);
+      }
+    }
+  };
+
+  const openCreateInvoiceFromPayment = () => {
+    if (payTenantId) setInvTenantId(payTenantId);
+    if (!invDueDate) setInvDueDate(getNewYorkTodayStr());
+    setInvNotes('');
+    setInvErrors({});
+    setReturnToRecordPayment(true);
+    setRecordPaymentOpen(false);
+    setTimeout(() => setCreateInvoiceOpen(true), 150);
+  };
+
+  // Keep selected invoices valid when invoicesList refreshes (or tenant changes)
+  useEffect(() => {
+    if (!payTenantId) {
+      setSelectedPayInvoiceIds([]);
+      return;
+    }
+    const validIds = new Set(payTenantUnpaidInvoices.map((i) => i.id));
+    setSelectedPayInvoiceIds((prev) => prev.filter((id) => validIds.has(id)));
+  }, [payTenantId, payTenantUnpaidInvoices]);
 
   // ==============================================================
   // EXACT API DATA FETCHER (Identical to Web Frontend)
@@ -1171,6 +1272,17 @@ export const ManagerRentPaymentsScreen = ({
       Alert.alert('Validation Error', 'Tenant selection is required.');
       return;
     }
+    if (payTenantUnpaidInvoices.length === 0) {
+      Alert.alert(
+        'Invoice Required',
+        'No unpaid invoices exist for this tenant. Please create an invoice first.'
+      );
+      return;
+    }
+    if (selectedPayInvoiceIds.length === 0) {
+      Alert.alert('Invoice Required', 'Please select at least one unpaid invoice to link this payment.');
+      return;
+    }
 
     const allocRentVal = parseFloat(allocRent || '0') || 0;
     const allocUtilVal = parseFloat(allocUtilities || '0') || 0;
@@ -1181,6 +1293,13 @@ export const ManagerRentPaymentsScreen = ({
 
     if (finalAmount <= 0) {
       Alert.alert('Validation Error', 'Payment amount must be greater than zero.');
+      return;
+    }
+    if (finalAmount > selectedPayTotalRemaining + 0.01) {
+      Alert.alert(
+        'Amount Exceeds Invoices',
+        `Payment amount ($${finalAmount.toLocaleString()}) cannot exceed selected invoice balances ($${selectedPayTotalRemaining.toLocaleString()}).`
+      );
       return;
     }
 
@@ -1235,6 +1354,13 @@ export const ManagerRentPaymentsScreen = ({
         amount: Number(finalAmount),
         paymentMethod: validPaymentMethod,
         referenceNumber: payRefNo?.trim() || `RCP-${Math.floor(100000 + Math.random() * 900000)}-ZTR`,
+        invoiceId: selectedPayInvoiceIds[0],
+        invoiceIds: selectedPayInvoiceIds,
+        invoiceAllocations: payComputedAllocations.map((a) => ({
+          invoiceId: a.invoiceId,
+          amount: a.amount,
+        })),
+        requireInvoice: true,
       };
 
       if (isUUID(payTenantId)) {
@@ -1258,6 +1384,7 @@ export const ManagerRentPaymentsScreen = ({
       await apiClient.post('/payments', payload, logout, refreshAccessToken);
       Alert.alert('Success', 'Rent payment receipt recorded successfully.');
       setRecordPaymentOpen(false);
+      setSelectedPayInvoiceIds([]);
       setPayAmount('');
       setPayRefNo('');
       setPayNotes('');
@@ -1325,11 +1452,28 @@ export const ManagerRentPaymentsScreen = ({
         status: 'Sent',
       };
 
-      await apiClient.post('/invoices', payload, logout, refreshAccessToken);
+      const invRes = await apiClient.post('/invoices', payload, logout, refreshAccessToken);
+      const createdInv = invRes?.data || invRes;
       Alert.alert('Success', 'Invoice created successfully.');
       setCreateInvoiceOpen(false);
       setInvNotes('');
-      loadAllData(false);
+      await loadAllData(false);
+
+      if (returnToRecordPayment) {
+        setReturnToRecordPayment(false);
+        if (createdInv?.id) {
+          const createdBal = Number(createdInv.balance ?? createdInv.amount ?? totalAmount) || totalAmount;
+          setSelectedPayInvoiceIds((prev) =>
+            prev.includes(createdInv.id) ? prev : [...prev, createdInv.id]
+          );
+          setPayAmount(String(createdBal));
+          setAllocRent(String(createdBal));
+          if (createdInv.dueDate) {
+            setPayDueDateRef(String(createdInv.dueDate).split('T')[0]);
+          }
+        }
+        setTimeout(() => setRecordPaymentOpen(true), 150);
+      }
     } catch (e) {
       Alert.alert('Error', e.message || 'Failed to create invoice.');
     } finally {
@@ -2678,6 +2822,9 @@ export const ManagerRentPaymentsScreen = ({
                           style={[styles.inlineDropdownRow, isActive && styles.inlineDropdownRowActive]}
                           onPress={() => {
                             setPayTenantId(opt.id);
+                            setSelectedPayInvoiceIds([]);
+                            setPayAmount('');
+                            setAllocRent('');
                             setActivePicker(null);
                           }}
                         >
@@ -2697,6 +2844,144 @@ export const ManagerRentPaymentsScreen = ({
                   editable={false}
                   value={getTenantUnitLocationLabel(payTenantId)}
                 />
+
+                {/* LINK INVOICES SECTION (REQUIRED) */}
+                <View style={[styles.rowBetween, { marginTop: 12, marginBottom: 6 }]}>
+                  <Text style={[styles.formSectionTitle, { marginTop: 0, marginBottom: 0 }]} allowFontScaling={false}>
+                    LINK INVOICES *
+                  </Text>
+                  {payTenantId ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      {payTenantUnpaidInvoices.length > 0 && (
+                        <TouchableOpacity onPress={handleToggleAllPayInvoices} style={{ paddingHorizontal: 6, paddingVertical: 4 }}>
+                          <Text style={{ fontSize: 11, fontWeight: '800', color: '#38bdf8' }} allowFontScaling={false}>
+                            {selectedPayInvoiceIds.length === payTenantUnpaidInvoices.length ? 'Clear All' : 'Select All'}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                      <TouchableOpacity style={styles.addItemLineBtn} onPress={openCreateInvoiceFromPayment}>
+                        <Ionicons name="add" size={14} color="#0f172a" />
+                        <Text style={styles.addItemLineBtnText} allowFontScaling={false}>Create Invoice</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : null}
+                </View>
+
+                {!payTenantId ? (
+                  <View style={[styles.subtotalBox, { marginVertical: 6 }]}>
+                    <Text style={{ fontSize: 11.5, color: colors.textSecondary, fontWeight: '600' }} allowFontScaling={false}>
+                      Select a tenant above to load their unpaid invoices.
+                    </Text>
+                  </View>
+                ) : payTenantUnpaidInvoices.length === 0 ? (
+                  <View
+                    style={{
+                      backgroundColor: 'rgba(245, 158, 11, 0.12)',
+                      borderWidth: 1,
+                      borderColor: 'rgba(245, 158, 11, 0.35)',
+                      borderRadius: 10,
+                      padding: 12,
+                      marginVertical: 6,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+                      <Ionicons name="lock-closed" size={15} color="#f59e0b" style={{ marginRight: 6 }} />
+                      <Text style={{ fontSize: 12, fontWeight: '800', color: '#f59e0b' }} allowFontScaling={false}>
+                        Payment Locked — No Unpaid Invoices
+                      </Text>
+                    </View>
+                    <Text style={{ fontSize: 11.5, color: colors.textSecondary, marginBottom: 10, lineHeight: 16 }} allowFontScaling={false}>
+                      Manual payments require an existing unpaid invoice. Create an invoice first to unlock recording.
+                    </Text>
+                    <TouchableOpacity
+                      style={[styles.addItemLineBtn, { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 6 }]}
+                      onPress={openCreateInvoiceFromPayment}
+                    >
+                      <Ionicons name="add" size={14} color="#0f172a" />
+                      <Text style={styles.addItemLineBtnText} allowFontScaling={false}>Create Invoice First</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <View style={{ marginBottom: 8 }}>
+                    {payTenantUnpaidInvoices.map((inv) => {
+                      const isChecked = selectedPayInvoiceIds.includes(inv.id);
+                      const bal =
+                        inv.balance !== undefined && inv.balance !== null
+                          ? Number(inv.balance)
+                          : Math.max(0, Number(inv.amount || 0) - Number(inv.paidAmount || 0));
+                      const allocPreview = payComputedAllocations.find((a) => a.invoiceId === inv.id);
+                      return (
+                        <TouchableOpacity
+                          key={inv.id}
+                          onPress={() => togglePayInvoice(inv)}
+                          activeOpacity={0.75}
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            padding: 10,
+                            borderRadius: 10,
+                            borderWidth: 1,
+                            marginBottom: 6,
+                            borderColor: isChecked ? '#38bdf8' : colors.cardBorder,
+                            backgroundColor: isChecked ? 'rgba(56, 189, 248, 0.1)' : colors.inputBackground,
+                          }}
+                        >
+                          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, paddingRight: 8 }}>
+                            <Ionicons
+                              name={isChecked ? 'checkbox' : 'square-outline'}
+                              size={18}
+                              color={isChecked ? '#38bdf8' : colors.textMuted}
+                              style={{ marginRight: 8 }}
+                            />
+                            <View style={{ flex: 1 }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                <Text style={{ fontSize: 12, fontWeight: '800', color: colors.textPrimary }} allowFontScaling={false}>
+                                  {inv.invoiceNumber || `INV-${String(inv.id).slice(0, 6).toUpperCase()}`}
+                                </Text>
+                                <Text style={{ fontSize: 10, fontWeight: '700', color: '#f59e0b' }} allowFontScaling={false}>
+                                  {inv.status}
+                                </Text>
+                              </View>
+                              <Text style={{ fontSize: 10.5, color: colors.textSecondary, marginTop: 2 }} allowFontScaling={false}>
+                                Due: {inv.dueDate || 'N/A'} · Total: ${Number(inv.amount || 0).toLocaleString()}
+                              </Text>
+                            </View>
+                          </View>
+                          <View style={{ alignItems: 'flex-end' }}>
+                            <Text style={{ fontSize: 12, fontWeight: '800', color: colors.textPrimary }} allowFontScaling={false}>
+                              ${bal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </Text>
+                            {isChecked && allocPreview ? (
+                              <Text style={{ fontSize: 10, fontWeight: '800', color: '#10b981' }} allowFontScaling={false}>
+                                Applying ${allocPreview.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </Text>
+                            ) : null}
+                          </View>
+                        </TouchableOpacity>
+                      );
+                    })}
+
+                    {selectedPayTotalRemaining > 0 && (
+                      <View style={[styles.subtotalBox, { marginVertical: 4 }]}>
+                        <View style={styles.rowBetween}>
+                          <Text style={styles.subtotalLabel} allowFontScaling={false}>
+                            Selected Balance ({selectedPayInvoiceIds.length})
+                          </Text>
+                          <Text style={styles.totalVal} allowFontScaling={false}>
+                            ${selectedPayTotalRemaining.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </Text>
+                        </View>
+                      </View>
+                    )}
+
+                    {selectedPayInvoiceIds.length > 0 && payAmountNumeric > selectedPayTotalRemaining + 0.01 && (
+                      <Text style={styles.errorLabel} allowFontScaling={false}>
+                        Amount (${payAmountNumeric.toLocaleString()}) exceeds selected invoices balance (${selectedPayTotalRemaining.toLocaleString()}).
+                      </Text>
+                    )}
+                  </View>
+                )}
 
                 <Text style={styles.formSectionTitle} allowFontScaling={false}>PAYMENT PARAMETERS</Text>
 
@@ -2866,9 +3151,24 @@ export const ManagerRentPaymentsScreen = ({
                   <Text style={styles.cancelBtnText} allowFontScaling={false}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[styles.submitBtn, submitting && { opacity: 0.5 }]}
+                  style={[
+                    styles.submitBtn,
+                    (submitting ||
+                      !payTenantId ||
+                      payTenantUnpaidInvoices.length === 0 ||
+                      selectedPayInvoiceIds.length === 0 ||
+                      payAmountNumeric <= 0 ||
+                      payAmountNumeric > selectedPayTotalRemaining + 0.01) && { opacity: 0.5 },
+                  ]}
                   onPress={handleRecordPayment}
-                  disabled={submitting}
+                  disabled={
+                    submitting ||
+                    !payTenantId ||
+                    payTenantUnpaidInvoices.length === 0 ||
+                    selectedPayInvoiceIds.length === 0 ||
+                    payAmountNumeric <= 0 ||
+                    payAmountNumeric > selectedPayTotalRemaining + 0.01
+                  }
                 >
                   {submitting ? (
                     <ActivityIndicator size="small" color="#ffffff" />
@@ -2895,7 +3195,15 @@ export const ManagerRentPaymentsScreen = ({
             <View style={styles.modalContent}>
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitle} allowFontScaling={false}>Create Invoice</Text>
-                <TouchableOpacity onPress={() => setCreateInvoiceOpen(false)}>
+                <TouchableOpacity
+                  onPress={() => {
+                    setCreateInvoiceOpen(false);
+                    if (returnToRecordPayment) {
+                      setReturnToRecordPayment(false);
+                      setTimeout(() => setRecordPaymentOpen(true), 150);
+                    }
+                  }}
+                >
                   <Ionicons name="close-circle-outline" size={24} color="#94a3b8" />
                 </TouchableOpacity>
               </View>
@@ -3023,7 +3331,16 @@ export const ManagerRentPaymentsScreen = ({
               </ScrollView>
 
               <View style={styles.modalActions}>
-                <TouchableOpacity style={styles.cancelBtn} onPress={() => setCreateInvoiceOpen(false)}>
+                <TouchableOpacity
+                  style={styles.cancelBtn}
+                  onPress={() => {
+                    setCreateInvoiceOpen(false);
+                    if (returnToRecordPayment) {
+                      setReturnToRecordPayment(false);
+                      setTimeout(() => setRecordPaymentOpen(true), 150);
+                    }
+                  }}
+                >
                   <Text style={styles.cancelBtnText} allowFontScaling={false}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
