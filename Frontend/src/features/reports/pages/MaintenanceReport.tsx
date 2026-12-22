@@ -27,18 +27,7 @@ export const MaintenanceReport: React.FC = () => {
 
   const summary = useMemo(() => {
     const beSummary = (data as any)?.summary;
-    const hasFilter = Boolean(
-      filters.status ||
-      filters.priority ||
-      filters.propertyId ||
-      filters.unitId ||
-      filters.tenantId ||
-      filters.search ||
-      filters.startDate ||
-      filters.endDate
-    );
-
-    if (beSummary && !hasFilter) {
+    if (beSummary && beSummary.totalWorkOrders !== undefined) {
       return {
         totalWorkOrders: beSummary.totalWorkOrders ?? 0,
         totalEstimatedCost: beSummary.totalEstimatedCost ?? 0,
@@ -77,7 +66,7 @@ export const MaintenanceReport: React.FC = () => {
       openCount: open,
       completionRate: filteredReportItems.length > 0 ? parseFloat(((completed / filteredReportItems.length) * 100).toFixed(1)) : 0.0,
     };
-  }, [data, filteredReportItems, filters]);
+  }, [data, filteredReportItems]);
 
   const columns = [
     { key: 'ticketId', header: 'Ticket ID' },
@@ -167,15 +156,26 @@ export const MaintenanceReport: React.FC = () => {
       description="Track maintenance jobs, staff/vendor performance, and repair cost balances."
     >
       <ExportActions
-        onExport={(fileType) =>
-          handleExport({
+        onExport={async (fileType) => {
+          let exportData = filteredReportItems;
+          if ((data?.pagination?.totalPages ?? 1) > 1) {
+            try {
+              const allRes = await reportApi.getMaintenance({
+                ...filters,
+                page: 1,
+                limit: Math.max(data?.pagination?.totalRecords || 1000, 1000),
+              });
+              if (Array.isArray(allRes?.data)) exportData = allRes.data;
+            } catch (_) {}
+          }
+          await handleExport({
             reportType: 'MAINTENANCE',
             filters,
-            data: filteredReportItems,
-            totalRecords: filteredReportItems.length,
+            data: exportData,
+            totalRecords: exportData.length,
             fileType,
-          })
-        }
+          });
+        }}
         isExporting={isExporting}
       />
 

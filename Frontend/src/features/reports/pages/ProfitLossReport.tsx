@@ -18,14 +18,14 @@ export const ProfitLossReport: React.FC = () => {
 
   // Query P&L data (always fetch live DB data on mount, zero fake fallback)
   const { data, isLoading } = useQuery({
-    queryKey: ['report-profit-loss', filters.propertyId],
+    queryKey: ['report-profit-loss', filters],
     queryFn: () => reportApi.getProfitLoss(filters),
     retry: false,
     staleTime: 0,
     refetchOnMount: 'always',
   });
 
-  const pl = data?.data || { income: [], expenses: [], transactions: [], summary: { totalIncome: 0, totalExpenses: 0, netProfit: 0 } };
+  const pl: any = data?.data || { income: [], expenses: [], transactions: [], summary: { totalIncome: 0, totalExpenses: 0, netProfit: 0 } };
   const rawTransactions = (data as any)?.transactions || pl.transactions || [];
   const filteredTransactions = useReportDataFilter(rawTransactions, filters);
 
@@ -44,16 +44,23 @@ export const ProfitLossReport: React.FC = () => {
     return (dateA - dateB) * order;
   });
 
-  // Strictly compute KPI totals and category breakdowns from active filtered transactions (0 when empty, no fallback)
-  const displayIncome = filteredTransactions
-    .filter((t: any) => t.type === 'Income')
-    .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
+  // Prefer backend full-dataset summary & category breakdowns when available so KPI cards always cover all pages
+  const beSummary = (data as any)?.summary || pl.summary;
+  const displayIncome = beSummary && beSummary.totalIncome !== undefined
+    ? Number(beSummary.totalIncome || 0)
+    : filteredTransactions
+        .filter((t: any) => t.type === 'Income')
+        .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
 
-  const displayExpenses = filteredTransactions
-    .filter((t: any) => t.type === 'Expense')
-    .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
+  const displayExpenses = beSummary && beSummary.totalExpenses !== undefined
+    ? Number(beSummary.totalExpenses || 0)
+    : filteredTransactions
+        .filter((t: any) => t.type === 'Expense')
+        .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
 
-  const displayNetProfit = displayIncome - displayExpenses;
+  const displayNetProfit = beSummary && beSummary.netProfit !== undefined
+    ? Number(beSummary.netProfit || 0)
+    : displayIncome - displayExpenses;
 
   const incomeCategoryMap: Record<string, number> = {};
   const expenseCategoryMap: Record<string, number> = {};
@@ -69,15 +76,19 @@ export const ProfitLossReport: React.FC = () => {
     }
   });
 
-  const incomeCategories = Object.keys(incomeCategoryMap).map((name) => ({
-    name,
-    amount: incomeCategoryMap[name],
-  }));
+  const incomeCategories = Array.isArray(pl.income) && beSummary
+    ? pl.income
+    : Object.keys(incomeCategoryMap).map((name) => ({
+        name,
+        amount: incomeCategoryMap[name],
+      }));
 
-  const expenseCategories = Object.keys(expenseCategoryMap).map((name) => ({
-    name,
-    amount: expenseCategoryMap[name],
-  }));
+  const expenseCategories = Array.isArray(pl.expenses) && beSummary
+    ? pl.expenses
+    : Object.keys(expenseCategoryMap).map((name) => ({
+        name,
+        amount: expenseCategoryMap[name],
+      }));
 
   const columns = [
     {
@@ -138,15 +149,29 @@ export const ProfitLossReport: React.FC = () => {
       description="Attributed general ledger statement showing operating profits and overhead expenses."
     >
       <ExportActions
-        onExport={(fileType) =>
-          handleExport({
+        onExport={async (fileType) => {
+          let exportData = sortedTransactions;
+          const totalPages = (data as any)?.pagination?.totalPages ?? 1;
+          const totalRecords = (data as any)?.pagination?.totalRecords ?? 1000;
+          if (totalPages > 1) {
+            try {
+              const allRes: any = await reportApi.getProfitLoss({
+                ...filters,
+                page: 1,
+                limit: Math.max(totalRecords, 1000),
+              });
+              const allTx = allRes?.transactions || allRes?.data?.transactions;
+              if (Array.isArray(allTx)) exportData = allTx;
+            } catch (_) {}
+          }
+          await handleExport({
             reportType: 'PROFIT_LOSS',
             filters,
-            data: sortedTransactions,
-            totalRecords: sortedTransactions.length,
+            data: exportData,
+            totalRecords: exportData.length,
             fileType,
-          })
-        }
+          });
+        }}
         isExporting={isExporting}
       />
 
@@ -252,7 +277,7 @@ export const ProfitLossReport: React.FC = () => {
             Statement Ledger Transactions
           </h4>
           <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-            {sortedTransactions.length} records found
+            {(data as any)?.pagination?.totalRecords ?? sortedTransactions.length} records found
           </span>
         </div>
         <ReportTable

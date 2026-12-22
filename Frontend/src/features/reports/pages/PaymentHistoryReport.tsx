@@ -26,6 +26,19 @@ export const PaymentHistoryReport: React.FC = () => {
   const filteredReportItems = useReportDataFilter(reportItems, filters);
 
   const summary = useMemo(() => {
+    const serverSummary = data?.summary as any;
+    if (serverSummary && serverSummary.totalCollectedAmount !== undefined) {
+      return {
+        totalCollectedAmount: Number(serverSummary.totalCollectedAmount ?? 0),
+        fullPaidAmount: Number(serverSummary.fullPaidAmount ?? serverSummary.totalCollectedAmount ?? 0),
+        fullPaidCount: Number(serverSummary.fullPaidCount ?? serverSummary.totalTransactions ?? 0),
+        partialPaidAmount: Number(serverSummary.partialPaidAmount ?? 0),
+        partialPaidCount: Number(serverSummary.partialPaidCount ?? 0),
+        totalTransactions: Number(serverSummary.totalTransactions ?? data?.pagination?.totalRecords ?? filteredReportItems.length),
+        averageTransaction: Number(serverSummary.averageTransaction ?? 0),
+      };
+    }
+
     const fullPaidItems = filteredReportItems.filter((curr: any) => {
       const st = String(curr.paymentStatus || '').toLowerCase().replace(/[\s_-]/g, '');
       return st === 'paid' || st === 'cleared' || st === 'completed' || !st;
@@ -46,22 +59,6 @@ export const PaymentHistoryReport: React.FC = () => {
     );
     const totalCollectedAmount = fullPaidAmount + partialPaidAmount;
 
-    const hasActiveFilters = Boolean(
-      filters.propertyId || filters.unitId || filters.tenantId || filters.search || filters.status || filters.paymentMethod || filters.startDate || filters.endDate
-    );
-
-    if (!hasActiveFilters && data?.summary?.totalCollectedAmount !== undefined) {
-      return {
-        totalCollectedAmount: Number(data.summary.totalCollectedAmount ?? 0),
-        fullPaidAmount: fullPaidAmount > 0 ? fullPaidAmount : Number(data.summary.totalCollectedAmount ?? 0),
-        fullPaidCount: fullPaidItems.length > 0 ? fullPaidItems.length : Number(data.summary.totalTransactions ?? 0),
-        partialPaidAmount,
-        partialPaidCount: partialPaidItems.length,
-        totalTransactions: Number(data.summary.totalTransactions ?? data.pagination?.totalRecords ?? filteredReportItems.length),
-        averageTransaction: Number(data.summary.averageTransaction ?? 0),
-      };
-    }
-
     return {
       totalCollectedAmount,
       fullPaidAmount,
@@ -74,7 +71,7 @@ export const PaymentHistoryReport: React.FC = () => {
           ? Math.round(totalCollectedAmount / filteredReportItems.length)
           : 0,
     };
-  }, [filteredReportItems, data, filters]);
+  }, [filteredReportItems, data]);
 
   const columns = [
     { key: 'tenantName', header: 'Tenant Name' },
@@ -128,15 +125,26 @@ export const PaymentHistoryReport: React.FC = () => {
       description="List of all completed rental payments and transaction references."
     >
       <ExportActions
-        onExport={(fileType) =>
-          handleExport({
+        onExport={async (fileType) => {
+          let exportData = filteredReportItems;
+          if ((data?.pagination?.totalPages ?? 1) > 1) {
+            try {
+              const allRes = await reportApi.getPaymentHistory({
+                ...filters,
+                page: 1,
+                limit: Math.max(data?.pagination?.totalRecords || 1000, 1000),
+              });
+              if (Array.isArray(allRes?.data)) exportData = allRes.data;
+            } catch (_) {}
+          }
+          await handleExport({
             reportType: 'PAYMENT_HISTORY',
             filters,
-            data: filteredReportItems,
-            totalRecords: filteredReportItems.length,
+            data: exportData,
+            totalRecords: exportData.length,
             fileType,
-          })
-        }
+          });
+        }}
         isExporting={isExporting}
       />
 
@@ -211,12 +219,7 @@ export const PaymentHistoryReport: React.FC = () => {
         columns={columns}
         data={filteredReportItems}
         isLoading={isLoading}
-        pagination={{
-          page: 1,
-          limit: filteredReportItems.length || 50,
-          totalRecords: filteredReportItems.length,
-          totalPages: filteredReportItems.length > 0 ? 1 : 0,
-        }}
+        pagination={data?.pagination}
         onPageChange={(page) => setFilterVal('page', page)}
         onSort={(key) => {
           const order = filters.sortBy === key && filters.sortOrder === 'asc' ? 'desc' : 'asc';

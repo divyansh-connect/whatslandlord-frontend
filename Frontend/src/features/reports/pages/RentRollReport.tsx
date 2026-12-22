@@ -28,6 +28,16 @@ export const RentRollReport: React.FC = () => {
   const filteredReportItems = useReportDataFilter(reportItems, filters);
 
   const summary = useMemo(() => {
+    const serverSummary = data?.summary as any;
+    if (serverSummary && serverSummary.totalMonthlyRent !== undefined) {
+      return {
+        totalMonthlyRent: Number(serverSummary.totalMonthlyRent ?? 0),
+        totalPotentialRent: Number(serverSummary.totalPotentialRent ?? 0),
+        totalVacancyLoss: Number(serverSummary.totalVacancyLoss ?? 0),
+        totalSecurityDeposits: Number(serverSummary.totalSecurityDeposits ?? 0),
+      };
+    }
+
     let totalActualRent = 0;
     let totalPotentialRent = 0;
     let totalVacancyLoss = 0;
@@ -53,7 +63,7 @@ export const RentRollReport: React.FC = () => {
       totalVacancyLoss,
       totalSecurityDeposits,
     };
-  }, [filteredReportItems]);
+  }, [data, filteredReportItems]);
 
   const columns = [
     { key: 'propertyName', header: 'Property Name' },
@@ -211,15 +221,26 @@ export const RentRollReport: React.FC = () => {
       description="Detailed breakdown of active lease rents, potential market rents, vacancy loss, and security deposits held."
     >
       <ExportActions
-        onExport={(fileType) =>
-          handleExport({
+        onExport={async (fileType) => {
+          let exportData = filteredReportItems;
+          if ((data?.pagination?.totalPages ?? 1) > 1) {
+            try {
+              const allRes = await reportApi.getRentRoll({
+                ...filters,
+                page: 1,
+                limit: Math.max(data?.pagination?.totalRecords || 1000, 1000),
+              });
+              if (Array.isArray(allRes?.data)) exportData = allRes.data;
+            } catch (_) {}
+          }
+          await handleExport({
             reportType: 'RENT_ROLL',
             filters,
-            data: filteredReportItems,
-            totalRecords: filteredReportItems.length,
+            data: exportData,
+            totalRecords: exportData.length,
             fileType,
-          })
-        }
+          });
+        }}
         isExporting={isExporting}
       />
 

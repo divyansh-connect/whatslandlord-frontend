@@ -27,17 +27,7 @@ export const OccupancyReport: React.FC = () => {
 
   const summary = useMemo(() => {
     const beSummary = (data as any)?.summary;
-    const hasFilter = Boolean(
-      filters.search ||
-      filters.propertyId ||
-      filters.unitId ||
-      filters.tenantId ||
-      filters.status ||
-      filters.startDate ||
-      filters.endDate
-    );
-
-    if (beSummary && !hasFilter) {
+    if (beSummary && beSummary.portfolioTotalUnits !== undefined) {
       return {
         portfolioTotalUnits: beSummary.portfolioTotalUnits ?? 0,
         portfolioOccupiedUnits: beSummary.portfolioOccupiedUnits ?? 0,
@@ -63,7 +53,7 @@ export const OccupancyReport: React.FC = () => {
       overallOccupancyPercentage,
       totalProperties: filteredReportItems.length,
     };
-  }, [data, filteredReportItems, filters]);
+  }, [data, filteredReportItems]);
 
   const columns = [
     { key: 'propertyName', header: 'Property Name' },
@@ -112,15 +102,26 @@ export const OccupancyReport: React.FC = () => {
       description="Detailed analysis of unit occupancy levels and vacancies across your properties."
     >
       <ExportActions
-        onExport={(fileType) =>
-          handleExport({
+        onExport={async (fileType) => {
+          let exportData = filteredReportItems;
+          if ((data?.pagination?.totalPages ?? 1) > 1) {
+            try {
+              const allRes = await reportApi.getOccupancy({
+                ...filters,
+                page: 1,
+                limit: Math.max(data?.pagination?.totalRecords || 1000, 1000),
+              });
+              if (Array.isArray(allRes?.data)) exportData = allRes.data;
+            } catch (_) {}
+          }
+          await handleExport({
             reportType: 'OCCUPANCY',
             filters,
-            data: filteredReportItems,
-            totalRecords: filteredReportItems.length,
+            data: exportData,
+            totalRecords: exportData.length,
             fileType,
-          })
-        }
+          });
+        }}
         isExporting={isExporting}
       />
 

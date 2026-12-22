@@ -26,11 +26,7 @@ export const DelinquencyReport: React.FC = () => {
   const filteredReportItems = useReportDataFilter(reportItems, filters);
 
   const summary = useMemo(() => {
-    const hasActiveFilters = Boolean(
-      filters.propertyId || filters.unitId || filters.tenantId || filters.search || filters.status || filters.startDate || filters.endDate
-    );
-
-    if (!hasActiveFilters && data?.summary) {
+    if (data?.summary && data.summary.totalDelinquentBalance !== undefined) {
       return {
         totalDelinquentBalance: Number(data.summary.totalDelinquentBalance ?? 0),
         totalOriginalAmount: Number(data.summary.totalOriginalAmount ?? 0),
@@ -61,7 +57,7 @@ export const DelinquencyReport: React.FC = () => {
             )
           : 0,
     };
-  }, [filteredReportItems, data, filters]);
+  }, [filteredReportItems, data]);
 
   const columns = [
     { key: 'tenantName', header: 'Tenant Name' },
@@ -156,15 +152,26 @@ export const DelinquencyReport: React.FC = () => {
       description="Track outstanding invoice balances, overdue fees, and payment delays per tenant."
     >
       <ExportActions
-        onExport={(fileType) =>
-          handleExport({
+        onExport={async (fileType) => {
+          let exportData = filteredReportItems;
+          if ((data?.pagination?.totalPages ?? 1) > 1) {
+            try {
+              const allRes = await reportApi.getDelinquency({
+                ...filters,
+                page: 1,
+                limit: Math.max(data?.pagination?.totalRecords || 1000, 1000),
+              });
+              if (Array.isArray(allRes?.data)) exportData = allRes.data;
+            } catch (_) {}
+          }
+          await handleExport({
             reportType: 'DELINQUENCY',
             filters,
-            data: filteredReportItems,
-            totalRecords: filteredReportItems.length,
+            data: exportData,
+            totalRecords: exportData.length,
             fileType,
-          })
-        }
+          });
+        }}
         isExporting={isExporting}
       />
 
@@ -231,12 +238,7 @@ export const DelinquencyReport: React.FC = () => {
         columns={columns}
         data={filteredReportItems}
         isLoading={isLoading}
-        pagination={{
-          page: 1,
-          limit: filteredReportItems.length || 50,
-          totalRecords: filteredReportItems.length,
-          totalPages: filteredReportItems.length > 0 ? 1 : 0,
-        }}
+        pagination={data?.pagination}
         onPageChange={(page) => setFilterVal('page', page)}
         onSort={(key) => {
           const order = filters.sortBy === key && filters.sortOrder === 'asc' ? 'desc' : 'asc';
