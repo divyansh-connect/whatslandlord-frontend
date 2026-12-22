@@ -135,6 +135,9 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
   const [tenants, setTenants] = useState([]);
 
   // Active filters states
+  const REPORT_PAGE_SIZE = 25;
+  const reportScrollRef = useRef(null);
+  const [currentPage, setCurrentPage] = useState(1);
   const [selectedPropertyId, setSelectedPropertyId] = useState('');
   const [selectedUnitId, setSelectedUnitId] = useState('');
   const [selectedTenantId, setSelectedTenantId] = useState('');
@@ -302,7 +305,7 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
       spinReloadButton();
 
       const params = new URLSearchParams();
-      params.append('limit', '1000');
+      params.append('limit', '5000');
       if (selectedPropertyId) params.append('propertyId', selectedPropertyId);
       if (selectedUnitId) params.append('unitId', selectedUnitId);
       if (selectedTenantId) params.append('tenantId', selectedTenantId);
@@ -1231,13 +1234,14 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
 
   // Export handler matching Frontend web app export functionality
   const handleExport = async (fileType) => {
-    if (!reportData || reportData.length === 0) {
+    const exportSource = filteredData.length > 0 ? filteredData : reportData;
+    if (!exportSource || exportSource.length === 0) {
       Alert.alert('Notice', 'No report data available to export.');
       return;
     }
 
     setIsExporting(true);
-    const sanitized = sanitizeExportData(reportData);
+    const sanitized = sanitizeExportData(exportSource);
     if (sanitized.length === 0) {
       setIsExporting(false);
       Alert.alert('Notice', 'No records to export.');
@@ -1789,6 +1793,16 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
       selectedPropertyId || selectedUnitId || selectedTenantId || searchQuery.trim() || selectedStatus || startDate || endDate
     );
 
+    if (summaryData && Number(summaryData.totalDelinquentInvoices || 0) > reportData.length) {
+      return {
+        totalDelinquentBalance: Number(summaryData.totalDelinquentBalance ?? 0),
+        totalOriginalAmount: Number(summaryData.totalOriginalAmount ?? 0),
+        totalDelinquentTenants: Number(summaryData.totalDelinquentTenants ?? 0),
+        totalDelinquentInvoices: Number(summaryData.totalDelinquentInvoices ?? filteredData.length),
+        averageDaysLate: Number(summaryData.averageDaysLate ?? 0),
+      };
+    }
+
     if (!hasActiveFilters && summaryData && summaryData.totalDelinquentBalance !== undefined) {
       return {
         totalDelinquentBalance: Number(summaryData.totalDelinquentBalance ?? 0),
@@ -1854,13 +1868,25 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
     );
     const totalCollectedAmount = fullPaidAmount + partialPaidAmount;
 
+    if (summaryData && Number(summaryData.totalTransactions || 0) > reportData.length) {
+      return {
+        totalCollectedAmount: Number(summaryData.totalCollectedAmount ?? totalCollectedAmount),
+        fullPaidAmount: Number(summaryData.fullPaidAmount ?? totalCollectedAmount),
+        fullPaidCount: Number(summaryData.fullPaidCount ?? summaryData.totalTransactions ?? 0),
+        partialPaidAmount: Number(summaryData.partialPaidAmount ?? 0),
+        partialPaidCount: Number(summaryData.partialPaidCount ?? 0),
+        totalTransactions: Number(summaryData.totalTransactions ?? filteredData.length),
+        averageTransaction: Number(summaryData.averageTransaction ?? 0),
+      };
+    }
+
     if (!hasActiveFilters && summaryData && summaryData.totalCollectedAmount !== undefined) {
       return {
         totalCollectedAmount: Number(summaryData.totalCollectedAmount ?? 0),
-        fullPaidAmount: fullPaidAmount > 0 ? fullPaidAmount : Number(summaryData.totalCollectedAmount ?? 0),
-        fullPaidCount: fullPaidItems.length > 0 ? fullPaidItems.length : Number(summaryData.totalTransactions ?? 0),
-        partialPaidAmount,
-        partialPaidCount: partialPaidItems.length,
+        fullPaidAmount: Number(summaryData.fullPaidAmount ?? (fullPaidAmount > 0 ? fullPaidAmount : summaryData.totalCollectedAmount ?? 0)),
+        fullPaidCount: Number(summaryData.fullPaidCount ?? (fullPaidItems.length > 0 ? fullPaidItems.length : summaryData.totalTransactions ?? 0)),
+        partialPaidAmount: Number(summaryData.partialPaidAmount ?? partialPaidAmount),
+        partialPaidCount: Number(summaryData.partialPaidCount ?? partialPaidItems.length),
         totalTransactions: Number(summaryData.totalTransactions ?? filteredData.length),
         averageTransaction: Number(summaryData.averageTransaction ?? 0),
       };
@@ -1890,6 +1916,34 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
     : selectedReportId === 'payment-history'
     ? paymentHistoryDynamicSummary
     : summaryData;
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [
+    selectedReportId,
+    selectedPropertyId,
+    selectedUnitId,
+    selectedTenantId,
+    selectedStatus,
+    selectedPaymentMethod,
+    selectedPriority,
+    searchQuery,
+    startDate,
+    endDate,
+  ]);
+
+  const totalReportPages = Math.max(1, Math.ceil(filteredData.length / REPORT_PAGE_SIZE));
+  const safeReportPage = Math.min(currentPage, totalReportPages);
+  const paginatedData = useMemo(
+    () => filteredData.slice((safeReportPage - 1) * REPORT_PAGE_SIZE, safeReportPage * REPORT_PAGE_SIZE),
+    [filteredData, safeReportPage]
+  );
+
+  const handleReportPageChange = (nextPage) => {
+    const clamped = Math.max(1, Math.min(totalReportPages, nextPage));
+    setCurrentPage(clamped);
+    reportScrollRef.current?.scrollTo({ y: 0, animated: true });
+  };
 
   // Status choice options
   const getStatusChoices = () => {
@@ -2151,6 +2205,7 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
 
           {/* Report Content Container */}
           <ScrollView
+            ref={reportScrollRef}
             style={styles.container}
             contentContainerStyle={[styles.scrollContent, { paddingTop: 12 }]}
             showsVerticalScrollIndicator={false}
@@ -2573,7 +2628,7 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
                       <View style={styles.frozenHeaderCell}>
                         <Text style={styles.tableHeaderText} allowFontScaling={false}>PROPERTY & UNIT</Text>
                       </View>
-                      {filteredData.map((item, idx) => (
+                      {paginatedData.map((item, idx) => (
                         <TouchableOpacity
                           key={`frozen-${item.id || idx}`}
                           style={[
@@ -2612,7 +2667,7 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
                         </View>
 
                         {/* Table Body Rows */}
-                        {filteredData.map((item, idx) => {
+                        {paginatedData.map((item, idx) => {
                           const isOccupied = item.unitStatus === 'Occupied' || item.leaseStatus === 'Active';
                           const actualVal = isOccupied ? Number(item.monthlyRent || 0) : 0;
                           const lossVal = isOccupied ? 0 : Number(item.vacancyLoss || item.potentialRent || item.monthlyRent || 0);
@@ -2768,7 +2823,7 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
                       <View style={styles.frozenHeaderCell}>
                         <Text style={styles.tableHeaderText} allowFontScaling={false}>DATE & DESCRIPTION</Text>
                       </View>
-                      {filteredData.map((item, idx) => {
+                      {paginatedData.map((item, idx) => {
                         const dateStr = item.date && item.date !== 'N/A' ? new Date(item.date).toLocaleDateString() : 'N/A';
                         return (
                           <TouchableOpacity
@@ -2805,7 +2860,7 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
                         </View>
 
                         {/* Table Body Rows */}
-                        {filteredData.map((item, idx) => {
+                        {paginatedData.map((item, idx) => {
                           const isIncome = item.type === 'Income' || String(item.type).toLowerCase() === 'income';
                           const amt = Number(item.amount || 0);
                           const cat = item.category || (isIncome ? 'Rental Revenue' : 'Property Maintenance & Repairs');
@@ -2890,7 +2945,7 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
                       <View style={styles.frozenHeaderCell}>
                         <Text style={styles.tableHeaderText} allowFontScaling={false}>TICKET & ISSUE</Text>
                       </View>
-                      {filteredData.map((item, idx) => {
+                      {paginatedData.map((item, idx) => {
                         const ticketId = item.ticketId || item.workOrderNumber || item.id || `WO-${1001 + idx}`;
                         return (
                           <TouchableOpacity
@@ -2932,7 +2987,7 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
                         </View>
 
                         {/* Table Body Rows */}
-                        {filteredData.map((item, idx) => {
+                        {paginatedData.map((item, idx) => {
                           const p = String(item.priority || '').toLowerCase();
                           const isUrgent = p.includes('urgent') || p.includes('emergency');
                           const isHigh = p === 'high';
@@ -3054,7 +3109,7 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
                       <View style={styles.frozenHeaderCell}>
                         <Text style={styles.tableHeaderText} allowFontScaling={false}>TENANT NAME</Text>
                       </View>
-                      {filteredData.map((item, idx) => (
+                      {paginatedData.map((item, idx) => (
                         <TouchableOpacity
                           key={`delinq-frozen-${item.id || idx}`}
                           style={[
@@ -3091,7 +3146,7 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
                         </View>
 
                         {/* Table Body Rows */}
-                        {filteredData.map((item, idx) => {
+                        {paginatedData.map((item, idx) => {
                           const totalDue = Number(item.rentAmount || 0);
                           const lateFee = Number(item.lateFeeAmount || 0);
                           const isOverdue = String(item.paymentStatus || 'Overdue').toLowerCase().includes('overdue');
@@ -3200,7 +3255,7 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
                       <View style={styles.frozenHeaderCell}>
                         <Text style={styles.tableHeaderText} allowFontScaling={false}>TENANT NAME</Text>
                       </View>
-                      {filteredData.map((item, idx) => (
+                      {paginatedData.map((item, idx) => (
                         <TouchableOpacity
                           key={`payhist-frozen-${item.id || idx}`}
                           style={[
@@ -3236,7 +3291,7 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
                         </View>
 
                         {/* Table Body Rows */}
-                        {filteredData.map((item, idx) => {
+                        {paginatedData.map((item, idx) => {
                           const st = String(item.paymentStatus || 'Paid').toLowerCase().replace(/[\s_-]/g, '');
                           const isPaid = st === 'paid' || st === 'cleared' || st === 'completed';
                           const isPartial = st === 'partiallypaid' || st === 'partial';
@@ -3324,7 +3379,7 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
                   </View>
                 ) : (
                   // RECORD CARDS (MATCHING FRONTEND TABLE ROWS IN PHOTO 2)
-                  filteredData.map((item, idx) => (
+                  paginatedData.map((item, idx) => (
                     <View key={item.id || idx} style={styles.reportCard}>
                       {/* Top Header of Card */}
                       <View style={styles.rowBetween}>
@@ -3632,6 +3687,38 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
                       )}
                     </View>
                   ))
+                )}
+
+                {filteredData.length > 0 && totalReportPages > 1 && (
+                  <View style={styles.paginationBar}>
+                    <Text style={styles.paginationInfoText} allowFontScaling={false}>
+                      Page {safeReportPage} of {totalReportPages} ({filteredData.length} records)
+                    </Text>
+                    <View style={styles.paginationBtnsRow}>
+                      <TouchableOpacity
+                        style={[styles.pageNavBtn, safeReportPage <= 1 && styles.pageNavBtnDisabled]}
+                        onPress={() => handleReportPageChange(safeReportPage - 1)}
+                        disabled={safeReportPage <= 1}
+                        activeOpacity={0.75}
+                      >
+                        <Ionicons name="chevron-back" size={14} color={safeReportPage <= 1 ? colors.textMuted : colors.textPrimary} />
+                        <Text style={[styles.pageNavBtnText, safeReportPage <= 1 && styles.pageNavBtnTextDisabled]} allowFontScaling={false}>
+                          Prev
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.pageNavBtn, safeReportPage >= totalReportPages && styles.pageNavBtnDisabled]}
+                        onPress={() => handleReportPageChange(safeReportPage + 1)}
+                        disabled={safeReportPage >= totalReportPages}
+                        activeOpacity={0.75}
+                      >
+                        <Text style={[styles.pageNavBtnText, safeReportPage >= totalReportPages && styles.pageNavBtnTextDisabled]} allowFontScaling={false}>
+                          Next
+                        </Text>
+                        <Ionicons name="chevron-forward" size={14} color={safeReportPage >= totalReportPages ? colors.textMuted : colors.textPrimary} />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
                 )}
               </View>
             )}
@@ -5107,4 +5194,33 @@ const getStyles = (colors, isDarkMode) =>
     resetModalBtnText: { color: colors.textSecondary, fontSize: 13, fontWeight: '800' },
     applyBtn: { flex: 1, backgroundColor: '#38bdf8', borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
     applyBtnText: { color: '#0f172a', fontSize: 13, fontWeight: '800' },
+
+    paginationBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.cardBorder,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      marginTop: 12,
+    },
+    paginationInfoText: { fontSize: 12, fontWeight: '700', color: colors.textSecondary },
+    paginationBtnsRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    pageNavBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 3,
+      backgroundColor: colors.inputBackground,
+      borderWidth: 1,
+      borderColor: colors.cardBorder,
+      borderRadius: 8,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+    },
+    pageNavBtnDisabled: { opacity: 0.45 },
+    pageNavBtnText: { fontSize: 12, fontWeight: '700', color: colors.textPrimary },
+    pageNavBtnTextDisabled: { color: colors.textMuted },
   });

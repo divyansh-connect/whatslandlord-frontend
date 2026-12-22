@@ -1,6 +1,6 @@
 {
   "name": "whatslandlord-app",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "main": "index.js",
   "scripts": {
     "start": "node --max-old-space-size=8192 ./node_modules/expo/bin/cli start",
