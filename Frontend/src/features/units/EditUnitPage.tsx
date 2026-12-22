@@ -620,6 +620,10 @@ export const EditUnitPage: React.FC = () => {
             }
             return sum;
           }, 0);
+          const effectivePaid = inv ? Math.max(paidSum, Number(inv.paidAmount || 0)) : paidSum;
+          const isInvoiceAlreadyPaid = Boolean(
+            inv && (inv.status === 'Paid' || (Number(inv.balance ?? invAmount) <= 0.005 && Number(inv.amount || 0) > 0))
+          );
 
           const hasPartialFlag = monthPays.some((p: any) => {
             const st = String(p.status || '').toLowerCase();
@@ -627,34 +631,30 @@ export const EditUnitPage: React.FC = () => {
             return st.includes('partial') || method.includes('partial');
           });
 
-          if (paidSum <= 0) {
+          if (isInvoiceAlreadyPaid || effectivePaid >= (invAmount || baseRent)) {
+            detailsMap[monthKey] = {
+              status: 'Paid',
+              paidAmount: baseRent || effectivePaid,
+              applyLateFee: false,
+            };
+          } else if (effectivePaid <= 0) {
             detailsMap[monthKey] = {
               status: 'Unpaid',
               paidAmount: 0,
               applyLateFee: hasLateFeeOnInvoice,
             };
             if (hasLateFeeOnInvoice) anyUnpaidHasLateFee = true;
-          } else if (paidSum < baseRent || (hasPartialFlag && paidSum < invAmount)) {
+          } else if (effectivePaid < baseRent || (hasPartialFlag && effectivePaid < invAmount)) {
             detailsMap[monthKey] = {
               status: 'Partial',
-              paidAmount: paidSum,
+              paidAmount: effectivePaid,
               applyLateFee: hasLateFeeOnInvoice,
             };
             if (hasLateFeeOnInvoice) anyUnpaidHasLateFee = true;
-
-            // Heal corrupted invoice if live backend FIFO marked it Paid
-            if (inv?.id && (inv.status === 'Paid' || Number(inv.balance ?? 0) === 0) && api.invoices?.update) {
-              const healedBalance = Math.max(0, invAmount - paidSum);
-              api.invoices.update(inv.id, {
-                status: 'Partially Paid',
-                paidAmount: paidSum,
-                balance: healedBalance,
-              }).catch(() => {});
-            }
           } else {
             detailsMap[monthKey] = {
               status: 'Paid',
-              paidAmount: baseRent || paidSum,
+              paidAmount: baseRent || effectivePaid,
               applyLateFee: false,
             };
           }
