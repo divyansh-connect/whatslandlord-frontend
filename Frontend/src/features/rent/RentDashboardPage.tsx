@@ -32,7 +32,7 @@ export const RentDashboardPage: React.FC = () => {
   });
   const { data: payHistoryRes, isLoading: loadingPayHistory } = useQuery({ 
     queryKey: ['report-payment-history', 'dashboard'], 
-    queryFn: () => reportApi.getPaymentHistory({}) 
+    queryFn: () => reportApi.getPaymentHistory({ limit: 5000 }) 
   });
   const { data: allPlans = [], isLoading: loadingPlans } = useQuery({ 
     queryKey: ['rent-plans-all'], 
@@ -53,10 +53,10 @@ export const RentDashboardPage: React.FC = () => {
   );
   const latePayments = delinqRes?.summary?.totalDelinquentInvoices ?? delinquencyItems.length;
 
-  // Real Cleared Payments aligned with Payment History Report
+  // Real Cleared Payments aligned with Payment History Report (Paid + Partially Paid)
   const clearedPayments = paymentItems.filter((p: any) => {
     const st = String(p.paymentStatus || p.status || '').toLowerCase().replace(/[\s_-]/g, '');
-    return st === 'paid' || st === 'cleared' || st === 'completed' || !st;
+    return st === 'paid' || st === 'partiallypaid' || st === 'partial' || st === 'cleared' || st === 'completed' || !st;
   });
 
   const now = new Date();
@@ -68,16 +68,8 @@ export const RentDashboardPage: React.FC = () => {
     return pDate.startsWith(currMonthPrefix);
   });
 
-  // Total collected strictly matching Payment History Report KPI
-  const reportTotalCollected = payHistoryRes?.summary?.totalCollectedAmount ?? clearedPayments.reduce(
-    (sum: number, p: any) => sum + Number(p.amount || 0),
-    0
-  );
-
-  // If this calendar month has recorded payments, use them, otherwise use the report's collected revenue
-  const monthlyCollected = currentMonthPayments.length > 0
-    ? currentMonthPayments.reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0)
-    : reportTotalCollected;
+  // Strictly sum current calendar month payments (0 if none this month — never show all-time total as monthly)
+  const monthlyCollected = currentMonthPayments.reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
 
   const todayTransactions = clearedPayments.filter((p: any) => {
     const pDate = String(p.paymentDate || p.paidDate || p.createdAt || '');

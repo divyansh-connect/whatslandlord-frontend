@@ -1277,7 +1277,10 @@ export const reportApi = {
       if (res && (res.data || res.summary)) {
         return res;
       }
-    } catch (err) {
+    } catch (err: any) {
+      if (err?.status === 403 || err?.status === 401 || String(err?.message || '').toLowerCase().includes('forbidden')) {
+        throw err;
+      }
       console.warn('Profit & Loss endpoint failed, trying fallback:', err);
     }
     return await buildProfitLossFallback(params);

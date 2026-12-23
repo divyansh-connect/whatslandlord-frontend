@@ -9,21 +9,27 @@ import { ReportDetailsModal } from '../components/ReportDetailsModal';
 import { useReportFilters } from '../hooks/useReportFilters';
 import { useReportExport } from '../hooks/useReportExport';
 import { useReportDataFilter } from '../hooks/useReportDataFilter';
-import { DollarSign, TrendingUp, TrendingDown, Eye } from 'lucide-react';
+import { DollarSign, TrendingUp, TrendingDown, Eye, ShieldAlert } from 'lucide-react';
 
 export const ProfitLossReport: React.FC = () => {
   const { filters, setFilterVal, resetFilters } = useReportFilters('date');
   const { isExporting, handleExport } = useReportExport();
   const [selectedRow, setSelectedRow] = useState<any>(null);
 
-  // Query P&L data (always fetch live DB data on mount, zero fake fallback)
-  const { data, isLoading } = useQuery({
+  // Query P&L data (always fetch live DB data on mount, zero fake fallback on 403)
+  const { data, isLoading, isError, error } = useQuery({
     queryKey: ['report-profit-loss', filters],
     queryFn: () => reportApi.getProfitLoss(filters),
     retry: false,
     staleTime: 0,
     refetchOnMount: 'always',
   });
+
+  const isAccessDenied =
+    isError &&
+    ((error as any)?.status === 403 ||
+      (error as any)?.status === 401 ||
+      String((error as any)?.message || '').toLowerCase().includes('forbidden'));
 
   const pl: any = data?.data || { income: [], expenses: [], transactions: [], summary: { totalIncome: 0, totalExpenses: 0, netProfit: 0 } };
   const rawTransactions = (data as any)?.transactions || pl.transactions || [];
@@ -142,6 +148,25 @@ export const ProfitLossReport: React.FC = () => {
       ),
     },
   ];
+
+  if (isAccessDenied) {
+    return (
+      <ReportLayout
+        title="Profit & Loss Statement"
+        description="Attributed general ledger statement showing operating profits and overhead expenses."
+      >
+        <div className="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-10 text-center max-w-lg mx-auto my-8 space-y-3">
+          <div className="w-12 h-12 rounded-full bg-rose-500/15 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-6 h-6 text-rose-500" />
+          </div>
+          <h3 className="text-lg font-extrabold text-foreground">Access Denied</h3>
+          <p className="text-sm text-muted-foreground">
+            {(error as any)?.message || 'You do not have permission to view financial statements.'}
+          </p>
+        </div>
+      </ReportLayout>
+    );
+  }
 
   return (
     <ReportLayout

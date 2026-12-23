@@ -165,10 +165,14 @@ export const RentMetricModal: React.FC<RentMetricModalProps> = ({
 
       // 2. MONTHLY COLLECTED
       case 'monthlyCollected': {
+        const now = new Date();
+        const currMonthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
         const paidPayments = payments
           .filter((p: any) => {
-            const st = String(p.status || '').toLowerCase().trim();
-            return st === 'paid' || st === 'partiallypaid' || st === 'partially paid' || st === 'completed';
+            const st = String(p.status || '').toLowerCase().replace(/[\s_-]/g, '');
+            const isSettled = st === 'paid' || st === 'partiallypaid' || st === 'partial' || st === 'completed' || st === 'cleared';
+            const pDate = String(p.paidDate || p.createdAt || '');
+            return isSettled && pDate.startsWith(currMonthPrefix);
           })
           .map((p: any, idx: number) => {
             const prop = properties.find((pr: any) => pr.id === p.propertyId || pr.name === p.propertyName);
