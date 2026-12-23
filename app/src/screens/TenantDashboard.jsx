@@ -532,13 +532,20 @@ export const TenantDashboard = ({ onNavigate, onOpenMenu }) => {
       {/* QUICK ACTIONS BAR (Matching Web) */}
       <View style={[styles.quickActionsBar, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
         <TouchableOpacity
-          style={[styles.quickActionBtn, styles.quickActionPrimary]}
-          onPress={() => setPayModalVisible(true)}
+          style={[
+            styles.quickActionBtn,
+            styles.quickActionPrimary,
+            tenantData.outstandingBalance <= 0 && { opacity: 0.45 },
+          ]}
+          onPress={() => tenantData.outstandingBalance > 0 && setPayModalVisible(true)}
+          disabled={tenantData.outstandingBalance <= 0}
           activeOpacity={0.8}
         >
           <Ionicons name="card" size={15} color="#ffffff" style={{ marginRight: 6 }} />
           <Text style={styles.quickActionPrimaryText} allowFontScaling={false}>
-            {es ? 'Pagar Renta' : 'Pay Rent'}
+            {tenantData.outstandingBalance <= 0
+              ? (es ? 'Sin Saldo' : 'No Balance')
+              : (es ? 'Pagar Renta' : 'Pay Rent')}
           </Text>
         </TouchableOpacity>
 
@@ -639,7 +646,7 @@ export const TenantDashboard = ({ onNavigate, onOpenMenu }) => {
       <TenantPaymentGatewayModal
         visible={payModalVisible}
         onClose={() => setPayModalVisible(false)}
-        amount={tenantData.outstandingBalance > 0 ? tenantData.outstandingBalance : tenantData.currentRent}
+        amount={Math.max(0, Number(tenantData.outstandingBalance || 0))}
         propertyId={tenantData.propertyId}
         propertyName={tenantData.propertyName}
         unitNumber={tenantData.unitNumber}

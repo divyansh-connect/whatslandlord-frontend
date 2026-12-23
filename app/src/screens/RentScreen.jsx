@@ -207,11 +207,15 @@ export const RentScreen = () => {
   }, []);
 
   const handleProceedToGateway = () => {
+    if (outstandingBalance <= 0) {
+      Alert.alert('No Balance Due', 'You have no outstanding rent balance to pay.');
+      return;
+    }
     if (amountNum <= 0) {
       Alert.alert('Error', 'Please enter a valid payment amount.');
       return;
     }
-    if (outstandingBalance > 0 && amountNum > outstandingBalance) {
+    if (amountNum > outstandingBalance + 0.001) {
       Alert.alert('Error', `Amount cannot exceed your outstanding balance of $${outstandingBalance.toFixed(2)}.`);
       return;
     }
@@ -251,10 +255,16 @@ export const RentScreen = () => {
             </Text>
             
             {/* Submit Rent Payment Button */}
-            <AnimatedTouchable style={styles.submitPayBtn} onPress={() => setIsPayModalOpen(true)}>
+            <AnimatedTouchable
+              style={[styles.submitPayBtn, outstandingBalance <= 0 && { opacity: 0.45 }]}
+              onPress={() => outstandingBalance > 0 && setIsPayModalOpen(true)}
+              disabled={outstandingBalance <= 0}
+            >
               <Ionicons name="card-outline" size={16} color="#0f172a" style={{ marginRight: 6 }} />
               <Text style={styles.submitPayBtnText} allowFontScaling={false}>
-                {es ? 'Enviar Pago' : 'Submit Payment'}
+                {outstandingBalance <= 0
+                  ? (es ? 'Sin Saldo' : 'No Balance')
+                  : (es ? 'Enviar Pago' : 'Submit Payment')}
               </Text>
             </AnimatedTouchable>
           </View>
@@ -477,7 +487,10 @@ export const RentScreen = () => {
 
                 <TouchableOpacity 
                   style={[styles.optionCard, paymentOption === 'partial' && styles.optionCardActive]}
-                  onPress={() => setPaymentOption('partial')}
+                  onPress={() => {
+                    setPaymentOption('partial');
+                    setPayAmount(outstandingBalance > 0 ? Math.max(1, Math.round(outstandingBalance * 0.5)).toString() : '0');
+                  }}
                 >
                   <Text style={[styles.optionCardTitle, paymentOption === 'partial' && styles.optionCardTitleActive]} allowFontScaling={false}>PARTIAL PAYMENT</Text>
                   <Text style={styles.optionCardSub} allowFontScaling={false}>Pay custom amount</Text>
@@ -494,8 +507,24 @@ export const RentScreen = () => {
                     placeholderTextColor="#64748b"
                     keyboardType="numeric"
                     value={payAmount}
-                    onChangeText={setPayAmount}
+                    onChangeText={(txt) => {
+                      const clean = String(txt || '').replace(/[^0-9.]/g, '');
+                      const num = Number(clean);
+                      if (clean && Number.isFinite(num) && num > outstandingBalance) {
+                        setPayAmount(outstandingBalance.toString());
+                      } else {
+                        setPayAmount(clean);
+                      }
+                    }}
                   />
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6, marginBottom: 6 }}>
+                    <Text style={{ fontSize: 11, color: '#94a3b8', fontWeight: '600' }} allowFontScaling={false}>
+                      Max: ${outstandingBalance.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: '#f59e0b', fontWeight: '700' }} allowFontScaling={false}>
+                      Remaining: ${Math.max(0, outstandingBalance - amountNum).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    </Text>
+                  </View>
                 </>
               )}
 
@@ -517,7 +546,15 @@ export const RentScreen = () => {
                   <Text style={styles.cancelBtnText} allowFontScaling={false}>Cancel</Text>
                 </TouchableOpacity>
 
-                <TouchableOpacity style={[styles.modalBtn, styles.saveBtn, amountNum <= 0 && { opacity: 0.5 }]} onPress={handleProceedToGateway} disabled={amountNum <= 0}>
+                <TouchableOpacity
+                  style={[
+                    styles.modalBtn,
+                    styles.saveBtn,
+                    (outstandingBalance <= 0 || amountNum <= 0 || amountNum > outstandingBalance) && { opacity: 0.5 },
+                  ]}
+                  onPress={handleProceedToGateway}
+                  disabled={outstandingBalance <= 0 || amountNum <= 0 || amountNum > outstandingBalance}
+                >
                   <Text style={styles.saveBtnText} allowFontScaling={false}>
                     Choose Gateway & Pay
                   </Text>
