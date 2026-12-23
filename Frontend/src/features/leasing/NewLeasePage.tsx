@@ -11,6 +11,7 @@ import { Select } from '../../components/ui/Select';
 import { Button } from '../../components/ui/Button';
 import { Loader2, Check } from 'lucide-react';
 import { mapBackendErrors } from '../../utils/errorMapping';
+import { isTenantAvailableForLeasing } from '../../utils/tenantAvailability';
 
 const leaseFormSchemaBase = zod.object({
   propertyId: zod.string().min(1, 'Property is required'),
@@ -33,6 +34,12 @@ export const NewLeasePage: React.FC = () => {
   const { data: properties = [] } = useQuery({ queryKey: ['properties'], queryFn: () => api.property.getAll() });
   const { data: units = [] } = useQuery({ queryKey: ['units'], queryFn: () => api.unit.getAll() });
   const { data: tenants = [] } = useQuery({ queryKey: ['tenants'], queryFn: () => api.tenant.getAll() });
+  const { data: leases = [] } = useQuery({ queryKey: ['leases'], queryFn: () => api.leasing.getLeases() });
+
+  const availableTenants = React.useMemo(
+    () => tenants.filter((t: any) => isTenantAvailableForLeasing(t, leases)),
+    [tenants, leases]
+  );
 
   const leaseFormSchema = React.useMemo(() => {
     return leaseFormSchemaBase.superRefine((data, ctx) => {
@@ -192,7 +199,7 @@ export const NewLeasePage: React.FC = () => {
               <label className="text-[10px] font-bold text-muted-foreground uppercase">Resident / Tenant</label>
               <Select {...register('tenantId')}>
                 <option value="">Select Tenant...</option>
-                {tenants.map((t: any) => {
+                {availableTenants.map((t: any) => {
                   const isApproved = t.screeningReports?.some((r: any) => r.status === 'Completed' || r.status === 'Approved');
                   return (
                     <option key={t.id} value={t.id}>

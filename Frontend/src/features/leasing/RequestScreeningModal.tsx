@@ -6,6 +6,7 @@ import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { Button } from '../../components/ui/Button';
 import { Loader2, Send } from 'lucide-react';
+import { isTenantAvailableForLeasing } from '../../utils/tenantAvailability';
 
 interface RequestScreeningModalProps {
   open: boolean;
@@ -31,9 +32,10 @@ export const RequestScreeningModal: React.FC<RequestScreeningModalProps> = ({ op
   const { data: properties = [] } = useQuery({ queryKey: ['properties-list'], queryFn: () => api.property.getAll() });
   const { data: units = [] } = useQuery({ queryKey: ['units-list'], queryFn: () => api.unit.getAll() });
   const { data: tenants = [] } = useQuery({ queryKey: ['tenants-list'], queryFn: () => api.tenant.getAll() });
+  const { data: leases = [] } = useQuery({ queryKey: ['leases'], queryFn: () => api.leasing.getLeases() });
 
-  // Show all applicants & tenants
-  const selectableTenants = tenants;
+  // Only show unassigned applicants/tenants who do not already have a unit or active/pending lease
+  const selectableTenants = tenants.filter((t: any) => isTenantAvailableForLeasing(t, leases));
   // Show all units for the selected property with status indicator
   const propertyUnits = units.filter((u: any) => u.propertyId === propertyId);
 
