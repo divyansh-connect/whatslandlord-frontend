@@ -13,11 +13,10 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { StatusBadge } from '../../components/StatusBadge';
-import { Plus, Eye, UserPlus, Key, RefreshCw, Trash2, Edit, Loader2, Clock, Upload, Download } from 'lucide-react';
+import { Plus, Eye, Key, RefreshCw, Trash2, Edit, Loader2, Clock, Upload, Download } from 'lucide-react';
 import { ColumnDef } from '@tanstack/react-table';
 import { useNavigate } from '@tanstack/react-router';
 import { UnitImportModal } from './UnitImportModal';
-import { QuickAddTenantModal } from '../tenants/QuickAddTenantModal';
 
 export const UnitsPage: React.FC = () => {
   const { t } = useTranslation();
@@ -31,11 +30,6 @@ export const UnitsPage: React.FC = () => {
   const [bedroomsFilter, setBedroomsFilter] = useState('');
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
-  // Assign tenant modal state
-  const [assignUnitId, setAssignUnitId] = useState<string | null>(null);
-  const [selectedTenantId, setSelectedTenantId] = useState('');
-  const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
-  
   // Change status modal state
   const [statusUnitId, setStatusUnitId] = useState<string | null>(null);
   const [selectedStatus, setSelectedStatus] = useState<any>('Vacant');
@@ -77,20 +71,6 @@ export const UnitsPage: React.FC = () => {
   });
 
   // Mutations
-  const assignMutation = useMutation({
-    mutationFn: ({ unitId, tenantId }: { unitId: string; tenantId: string }) => {
-      const tenantObj = tenants.find((t) => t.id === tenantId);
-      const name = tenantObj ? `${tenantObj.firstName} ${tenantObj.lastName}` : 'Tenant';
-      return api.unit.assignTenant(unitId, tenantId, name);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['units'] });
-      queryClient.invalidateQueries({ queryKey: ['tenants'] });
-      setAssignUnitId(null);
-      setSelectedTenantId('');
-    },
-  });
-
   const statusMutation = useMutation({
     mutationFn: ({ unitId, status }: { unitId: string; status: any }) =>
       api.unit.update(unitId, { status }),
@@ -289,16 +269,6 @@ export const UnitsPage: React.FC = () => {
           >
             <Edit className="w-4 h-4" />
           </Button>
-          {row.original.status !== 'Occupied' && (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setAssignUnitId(row.original.id)}
-              title="Assign Tenant"
-            >
-              <UserPlus className="w-4 h-4" />
-            </Button>
-          )}
           <Button
             variant="ghost"
             size="icon"
@@ -439,62 +409,6 @@ export const UnitsPage: React.FC = () => {
       />
 
       <DataTable columns={columns} data={filteredUnits} loading={isLoading} error={error ? error.message : null} />
-
-      {/* ASSIGN TENANT MODAL */}
-      <FormDialog
-        open={!!assignUnitId}
-        onOpenChange={(open) => !open && setAssignUnitId(null)}
-        title="Assign Tenant to Unit"
-      >
-        <div className="space-y-4 pt-2">
-          <p className="text-xs text-muted-foreground">Select an active/pending tenant to move into this unit.</p>
-          <Select value={selectedTenantId} onChange={(e) => setSelectedTenantId(e.target.value)}>
-            <option value="">Select Tenant...</option>
-            {tenants.filter(t => t.status !== 'Active').map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.firstName} {t.lastName} ({t.status})
-              </option>
-            ))}
-          </Select>
-
-          {/* Quick Add Tenant Trigger */}
-          <div className="pt-2 flex items-center justify-between border-t border-border/50">
-            <span className="text-xs text-muted-foreground">New tenant moving in?</span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setIsQuickAddOpen(true)}
-              className="text-xs font-bold text-primary border-primary/30 hover:bg-primary/10 flex items-center gap-1.5 h-8"
-            >
-              <UserPlus className="w-3.5 h-3.5" /> + Register & Add Tenant
-            </Button>
-          </div>
-
-          <div className="flex justify-end space-x-2 pt-2">
-            <Button variant="outline" onClick={() => setAssignUnitId(null)}>Cancel</Button>
-            <Button 
-              onClick={() => assignUnitId && selectedTenantId && assignMutation.mutate({ unitId: assignUnitId, tenantId: selectedTenantId })}
-              disabled={assignMutation.isPending || !selectedTenantId}
-            >
-              {assignMutation.isPending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
-              Assign Tenant
-            </Button>
-          </div>
-        </div>
-      </FormDialog>
-
-      {/* QUICK ADD TENANT MODAL (1-to-1 with NewTenantPage) */}
-      <QuickAddTenantModal
-        open={isQuickAddOpen}
-        onOpenChange={setIsQuickAddOpen}
-        unitId={assignUnitId}
-        unitNumber={units.find(u => u.id === assignUnitId)?.unitNumber}
-        onSuccessTenant={() => {
-          setAssignUnitId(null);
-          setSelectedTenantId('');
-        }}
-      />
 
       {/* CHANGE STATUS MODAL */}
       <FormDialog

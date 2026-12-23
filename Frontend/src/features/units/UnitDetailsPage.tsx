@@ -8,25 +8,20 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { FileUploader } from '../../components/FileUploader';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
-import { Select } from '../../components/ui/Select';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/Tabs';
 import { FormDialog } from '../../components/FormDialog';
 import { 
   Building2, Home, User, CreditCard, Wrench, FileText, ArrowLeft, 
   Plus, Upload, Loader2, Sparkles, Bed, Bath, DollarSign, Calendar,
-  RefreshCw, Edit, Clock, UserPlus
+  RefreshCw, Edit, Clock
 } from 'lucide-react';
 import { ColumnDef } from '@tanstack/react-table';
-import { QuickAddTenantModal } from '../tenants/QuickAddTenantModal';
 
 export const UnitDetailsPage: React.FC = () => {
   const { id } = useParams({ from: '/properties/units/$id' });
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const [isAssignOpen, setIsAssignOpen] = useState(false);
-  const [selectedTenantId, setSelectedTenantId] = useState('');
-  const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [isDocOpen, setIsDocOpen] = useState(false);
 
   // Local state for refreshing market valuation simulation
@@ -75,21 +70,6 @@ export const UnitDetailsPage: React.FC = () => {
   const unitDocs = allDocs.filter((d) => d.propertyId === unit?.propertyId); // fallback property-level docs
 
   // Mutations
-  const assignMutation = useMutation({
-    mutationFn: (tenantId: string) => {
-      const ten = allTenants.find((t) => t.id === tenantId);
-      const name = ten ? `${ten.firstName} ${ten.lastName}` : 'Tenant';
-      return api.unit.assignTenant(id, tenantId, name);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['unit', id] });
-      queryClient.invalidateQueries({ queryKey: ['units'] });
-      queryClient.invalidateQueries({ queryKey: ['tenants'] });
-      setIsAssignOpen(false);
-      setSelectedTenantId('');
-    },
-  });
-
   const uploadMutation = useMutation({
     mutationFn: (file: File) =>
       api.document.create({
@@ -158,12 +138,6 @@ export const UnitDetailsPage: React.FC = () => {
             <Edit className="w-4 h-4" />
             Edit Unit
           </Button>
-          {unit.status !== 'Occupied' && (
-            <Button size="sm" onClick={() => setIsAssignOpen(true)} className="flex items-center gap-1">
-              <User className="w-4 h-4" />
-              Assign Tenant
-            </Button>
-          )}
           <Button variant="outline" size="sm" onClick={() => navigate({ to: '/leasing/leases' })} className="flex items-center gap-1">
             <Plus className="w-4 h-4" />
             Create Lease
@@ -394,58 +368,6 @@ export const UnitDetailsPage: React.FC = () => {
         </div>
 
       </div>
-
-      {/* MOVE IN TENANT DIALOG */}
-      <FormDialog open={isAssignOpen} onOpenChange={setIsAssignOpen} title="Assign Tenant to Unit">
-        <div className="space-y-4 pt-2">
-          <p className="text-xs text-muted-foreground font-semibold">Select an inactive/pending tenant to move into Unit {unit.unitNumber}.</p>
-          <Select value={selectedTenantId} onChange={(e) => setSelectedTenantId(e.target.value)}>
-            <option value="">Select Tenant...</option>
-            {allTenants.filter(t => t.status !== 'Active').map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.firstName} {t.lastName} ({t.status})
-              </option>
-            ))}
-          </Select>
-
-          {/* Quick Add Tenant Trigger */}
-          <div className="pt-2 flex items-center justify-between border-t border-border/50">
-            <span className="text-xs text-muted-foreground">New tenant moving in?</span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setIsQuickAddOpen(true)}
-              className="text-xs font-bold text-primary border-primary/30 hover:bg-primary/10 flex items-center gap-1.5 h-8"
-            >
-              <UserPlus className="w-3.5 h-3.5" /> + Register & Add Tenant
-            </Button>
-          </div>
-
-          <div className="flex justify-end space-x-2 pt-2">
-            <Button variant="outline" onClick={() => setIsAssignOpen(false)}>Cancel</Button>
-            <Button 
-              onClick={() => selectedTenantId && assignMutation.mutate(selectedTenantId)}
-              disabled={assignMutation.isPending || !selectedTenantId}
-            >
-              {assignMutation.isPending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
-              Assign Tenant
-            </Button>
-          </div>
-        </div>
-      </FormDialog>
-
-      {/* QUICK ADD TENANT MODAL (1-to-1 with NewTenantPage) */}
-      <QuickAddTenantModal
-        open={isQuickAddOpen}
-        onOpenChange={setIsQuickAddOpen}
-        unitId={unit.id}
-        unitNumber={unit.unitNumber}
-        onSuccessTenant={() => {
-          setIsAssignOpen(false);
-          setSelectedTenantId('');
-        }}
-      />
     </div>
   );
 };

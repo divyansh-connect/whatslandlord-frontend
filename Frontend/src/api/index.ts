@@ -4194,29 +4194,33 @@ export const api = {
       }
     },
     getById: async (id: string) => {
-      try {
-        const res: any = await apiClient.get(`/move-ins/${id}`);
-        return res?.data || res;
-      } catch (e) {
-        // Fallback: check if id is a lease id
+      const cleanId = String(id || '').replace(/^lease-movein-/, '');
+      if (!String(id || '').startsWith('lease-movein-')) {
         try {
-          const lRes: any = await apiClient.get(`/leases/${id}`);
-          const lease = lRes?.data || lRes;
-          if (lease?.id) {
-            return {
-              id: lease.id,
-              leaseId: lease.id,
-              unitId: lease.unitId,
-              scheduledDate: lease.startDate,
-              status: lease.status === 'Active' ? 'COMPLETED' : 'SCHEDULED',
-              lease,
-              unit: lease.unit,
-              inspections: [],
-            };
-          }
-        } catch {}
-        return null;
+          const res: any = await apiClient.get(`/move-ins/${id}`);
+          return res?.data || res;
+        } catch {
+          // Fallback below checks if id is a lease id
+        }
       }
+      try {
+        const lRes: any = await apiClient.get(`/leases/${cleanId}`);
+        const lease = lRes?.data || lRes;
+        if (lease?.id) {
+          return {
+            id,
+            leaseId: lease.id,
+            unitId: lease.unitId,
+            scheduledDate: lease.startDate,
+            status: lease.status === 'Active' ? 'COMPLETED' : 'SCHEDULED',
+            isVirtual: true,
+            lease,
+            unit: lease.unit,
+            inspections: [],
+          };
+        }
+      } catch {}
+      return null;
     },
     create: async (data: any) => {
       try {
@@ -4229,27 +4233,58 @@ export const api = {
     },
     update: async (id: string, data: any) => {
       try {
-        const res: any = await apiClient.put(`/move-ins/${id}`, data);
+        let targetId = id;
+        if (String(id || '').startsWith('lease-movein-')) {
+          const leaseId = id.replace(/^lease-movein-/, '');
+          const lRes: any = await apiClient.get(`/leases/${leaseId}`).catch(() => null);
+          const lease = lRes?.data || lRes;
+          const created = await api.moveIns.create({
+            leaseId,
+            unitId: lease?.unitId,
+            scheduledDate: lease?.startDate || new Date().toISOString(),
+            status: 'SCHEDULED',
+          });
+          if (created?.id) targetId = created.id;
+        }
+        const res: any = await apiClient.put(`/move-ins/${targetId}`, data);
         return res?.data || res;
       } catch (e) {
         return null;
       }
     },
     startInspection: async (id: string, templateId: string) => {
-      const res: any = await apiClient.post(`/move-ins/${id}/start-inspection`, { templateId });
+      let targetId = id;
+      if (String(id || '').startsWith('lease-movein-')) {
+        const leaseId = id.replace(/^lease-movein-/, '');
+        const lRes: any = await apiClient.get(`/leases/${leaseId}`).catch(() => null);
+        const lease = lRes?.data || lRes;
+        const created = await api.moveIns.create({
+          leaseId,
+          unitId: lease?.unitId,
+          scheduledDate: lease?.startDate || new Date().toISOString(),
+          status: 'SCHEDULED',
+        });
+        if (created?.id) targetId = created.id;
+      }
+      const res: any = await apiClient.post(`/move-ins/${targetId}/start-inspection`, { templateId });
       return res?.data || res;
     },
     complete: async (id: string) => {
-      try {
-        const res: any = await apiClient.post(`/move-ins/${id}/complete`, {});
-        return res?.data || res;
-      } catch (e) {
-        // Fallback: try lease activation directly
-        try {
-          await apiClient.put(`/leases/${id}`, { status: 'Active' });
-        } catch {}
-        return { success: true };
+      let targetId = id;
+      if (String(id || '').startsWith('lease-movein-')) {
+        const leaseId = id.replace(/^lease-movein-/, '');
+        const lRes: any = await apiClient.get(`/leases/${leaseId}`).catch(() => null);
+        const lease = lRes?.data || lRes;
+        const created = await api.moveIns.create({
+          leaseId,
+          unitId: lease?.unitId,
+          scheduledDate: lease?.startDate || new Date().toISOString(),
+          status: 'SCHEDULED',
+        });
+        if (created?.id) targetId = created.id;
       }
+      const res: any = await apiClient.post(`/move-ins/${targetId}/complete`, {});
+      return res?.data || res;
     },
   },
 
