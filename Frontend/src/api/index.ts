@@ -2534,6 +2534,9 @@ export const api = {
 
             const isAlreadyPaidInPayments = paymentsList.some((p: any) => {
               if (p.invoiceId && inv.id && p.invoiceId === inv.id) return true;
+              if (Array.isArray(p.allocations) && inv.id && p.allocations.some((a: any) => a.invoiceId === inv.id)) {
+                return true;
+              }
               const pTenantId = p.tenant?.id || p.tenantId || '';
               const pDate = String(p.paidDate || p.dueDate || p.createdAt || '').slice(0, 7);
               const pTenantName = String(p.tenantName || (p.tenant ? `${p.tenant.firstName} ${p.tenant.lastName}` : '')).toLowerCase().trim();
