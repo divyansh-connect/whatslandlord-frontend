@@ -3058,14 +3058,18 @@ export const ManagerRentPaymentsScreen = ({
                   onClose={() => setShowPayDueDateRefPicker(false)}
                 />
 
-                <Text style={styles.formLabel} allowFontScaling={false}>REFERENCE NUMBER</Text>
-                <TextInput
-                  style={styles.formInput}
-                  placeholder="Check # / Wire ID / Confirmation #"
-                  placeholderTextColor="#64748b"
-                  value={payRefNo}
-                  onChangeText={setPayRefNo}
-                />
+                {false && (
+                  <>
+                    <Text style={styles.formLabel} allowFontScaling={false}>REFERENCE NUMBER</Text>
+                    <TextInput
+                      style={styles.formInput}
+                      placeholder="Check # / Wire ID / Confirmation #"
+                      placeholderTextColor="#64748b"
+                      value={payRefNo}
+                      onChangeText={setPayRefNo}
+                    />
+                  </>
+                )}
 
                 {false && (
                   <>
