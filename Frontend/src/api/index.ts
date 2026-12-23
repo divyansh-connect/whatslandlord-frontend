@@ -1475,6 +1475,7 @@ export const api = {
               balance: invBalance,
               dueDate: dueDateStr,
               status: invStatus,
+              notes: i.notes || '',
               lineItems: Array.isArray(i.lineItems)
                 ? i.lineItems
                 : typeof i.lineItems === 'string'

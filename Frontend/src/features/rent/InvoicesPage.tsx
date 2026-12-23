@@ -299,6 +299,14 @@ export const InvoicesPage: React.FC = () => {
               </div>
             </div>
 
+            {/* Invoice Notes */}
+            <div className="space-y-1.5 border-t pt-4">
+              <p className="text-[10px] uppercase text-muted-foreground tracking-wide">Notes</p>
+              <p className="text-xs font-medium text-foreground/90 bg-secondary/15 border rounded-xl p-3 whitespace-pre-wrap">
+                {selectedInvoice.notes && String(selectedInvoice.notes).trim() ? selectedInvoice.notes : 'N/A'}
+              </p>
+            </div>
+
             <div className="border-t border-dashed pt-4 flex justify-between items-center text-sm font-black">
               <span>{t('invoicesPage.totalBalanceDue')}</span>
               <span className="text-lg text-rose-500">${(selectedInvoice.balance || 0).toLocaleString()}</span>
