@@ -877,10 +877,28 @@ export const ManagerRentPaymentsScreen = ({
     };
   }, [paymentsList, invoicesList, delinqReportData]);
 
+  const isTenantOnlinePayment = (payment) => {
+    const createdByStr = String(payment?.createdBy || payment?.rawPayment?.createdBy || '').toLowerCase().trim();
+    const methodStr = String(payment?.paymentMethod || '').trim();
+    const refStr = String(payment?.referenceNumber || '').toUpperCase().trim();
+    return (
+      createdByStr === 'tenant' ||
+      createdByStr.startsWith('tenant portal') ||
+      ['Razorpay', 'Stripe', 'AuthorizeNet'].includes(methodStr) ||
+      refStr.startsWith('STRIPE-') ||
+      refStr.startsWith('RAZORPAY-') ||
+      refStr.startsWith('AUTHNET-')
+    );
+  };
+
   // ==============================================================
   // ACTIONS: DELETE PAYMENT & DELETE INVOICE (With live API calls & Instant Optimistic UI)
   // ==============================================================
   const handleDeletePayment = (payment) => {
+    if (isTenantOnlinePayment(payment)) {
+      Alert.alert('Locked', 'Online payments made from Tenant Portal cannot be deleted.');
+      return;
+    }
     Alert.alert(
       language === 'es' ? 'Eliminar Pago' : language === 'hi' ? 'भुगतान हटाएं' : 'Delete Payment',
       language === 'es'
@@ -2157,7 +2175,7 @@ export const ManagerRentPaymentsScreen = ({
                           </Text>
                         </TouchableOpacity>
 
-                        {!isCollectionManager && (
+                        {!isCollectionManager && !isTenantOnlinePayment(item) && (
                           <TouchableOpacity
                             style={[styles.cardActionBtn, { borderColor: 'rgba(239, 68, 68, 0.3)', backgroundColor: 'rgba(239, 68, 68, 0.06)' }]}
                             onPress={() => handleDeletePayment(item)}
