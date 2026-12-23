@@ -25,7 +25,8 @@ export const EditPaymentModal: React.FC<EditPaymentModalProps> = ({ payment, ope
     if (payment) {
       setAmount(payment.amount || 0);
       setPaidDate(payment.paidDate ? payment.paidDate.split('T')[0] : '');
-      setPaymentMethod(payment.paymentMethod || 'ACH');
+      const rawMethod = payment.paymentMethod || 'ACH';
+      setPaymentMethod(rawMethod === 'Offline (Partial)' ? 'Offline_Partial' : rawMethod);
       setReferenceNumber(payment.referenceNumber || '');
     }
   }, [payment]);
@@ -36,7 +37,6 @@ export const EditPaymentModal: React.FC<EditPaymentModalProps> = ({ payment, ope
         amount,
         paidDate,
         paymentMethod,
-        referenceNumber,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['payments-list'] });
@@ -108,11 +108,12 @@ export const EditPaymentModal: React.FC<EditPaymentModalProps> = ({ payment, ope
             <label className="text-muted-foreground text-[10px] uppercase font-bold">Payment Method *</label>
             <Select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} disabled={isTenantOnline}>
               <option value="Offline">Offline (Cash / Direct)</option>
-              <option value="Offline (Partial)">Offline (Partial)</option>
+              <option value="Offline_Partial">Offline (Partial)</option>
               <option value="ACH">ACH / Direct Deposit</option>
               <option value="CreditCard">Credit Card</option>
               <option value="DebitCard">Debit Card</option>
               <option value="BankTransfer">Bank Transfer</option>
+              <option value="WireTransfer">Wire Transfer</option>
               <option value="Cash">Cash</option>
               <option value="Check">Check</option>
               <option value="MoneyOrder">Money Order</option>
@@ -125,8 +126,9 @@ export const EditPaymentModal: React.FC<EditPaymentModalProps> = ({ payment, ope
             <Input
               type="text"
               value={referenceNumber}
-              onChange={(e) => setReferenceNumber(e.target.value)}
-              placeholder="e.g. REF-123456"
+              disabled
+              className="bg-muted/50 cursor-not-allowed text-muted-foreground"
+              placeholder="Auto-generated"
             />
           </div>
         </div>

@@ -677,7 +677,7 @@ export const NewPaymentPage: React.FC = () => {
             )}
           </div>
 
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1">
               <label className="text-xs font-bold text-muted-foreground uppercase">Payment Date</label>
               <Input type="date" {...register('paidDate')} />
@@ -686,10 +686,12 @@ export const NewPaymentPage: React.FC = () => {
               <label className="text-xs font-bold text-muted-foreground uppercase">Due Date Reference</label>
               <Input type="date" {...register('dueDate')} />
             </div>
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-muted-foreground uppercase">Reference Number</label>
-              <Input placeholder="Check # / Wire ID" {...register('referenceNumber')} />
-            </div>
+            {false && (
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-muted-foreground uppercase">Reference Number</label>
+                <Input placeholder="Check # / Wire ID" {...register('referenceNumber')} />
+              </div>
+            )}
           </div>
         </div>
 
