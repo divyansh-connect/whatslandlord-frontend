@@ -2767,6 +2767,13 @@ export const ManagerRentPaymentsScreen = ({
                   ))}
                 </View>
 
+                <View style={styles.detailBox}>
+                  <Text style={styles.detailBoxLabel} allowFontScaling={false}>NOTES</Text>
+                  <Text style={styles.detailBoxValue} allowFontScaling={false}>
+                    {selectedInvoice.notes && String(selectedInvoice.notes).trim() ? selectedInvoice.notes : 'N/A'}
+                  </Text>
+                </View>
+
                 <View style={styles.rowBetween}>
                   <Text style={styles.detailBoxLabel} allowFontScaling={false}>TOTAL AMOUNT</Text>
                   <Text style={[styles.detailBoxValue, { fontSize: 16, fontWeight: '900' }]} allowFontScaling={false}>

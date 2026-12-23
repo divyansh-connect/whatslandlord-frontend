@@ -520,6 +520,13 @@ export const InvoicesScreen = () => {
               </Text>
             </View>
 
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel} allowFontScaling={false}>Notes:</Text>
+              <Text style={[styles.detailVal, { flex: 1, textAlign: 'right' }]} allowFontScaling={false}>
+                {selectedInvoice?.notes && String(selectedInvoice.notes).trim() ? selectedInvoice.notes : 'N/A'}
+              </Text>
+            </View>
+
             {/* Line items list */}
             {selectedInvoice?.lineItems && selectedInvoice.lineItems.length > 0 && (
               <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#334155' }}>
