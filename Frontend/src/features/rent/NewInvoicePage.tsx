@@ -11,6 +11,7 @@ import { Select } from '../../components/ui/Select';
 import { Button } from '../../components/ui/Button';
 import { CurrencyInput, AmountSummary } from '../../components/Phase4Components';
 import { Loader2, ArrowLeft, Plus, Trash2 } from 'lucide-react';
+import { isInvoiceEligibleTenant } from './CreateInvoiceDialog';
 
 const invoiceSchema = zod.object({
   tenantId: zod.string().min(1, 'Tenant is required'),
@@ -127,7 +128,7 @@ export const NewInvoicePage: React.FC = () => {
             <label className="text-xs font-bold text-muted-foreground uppercase">Tenant</label>
             <Select {...register('tenantId')}>
               <option value="">Select Resident...</option>
-              {tenants.filter((t: any) => t.unitId).map((t: any) => (
+              {tenants.filter((t: any) => isInvoiceEligibleTenant(t, units)).map((t: any) => (
                 <option key={t.id} value={t.id}>
                   {t.firstName} {t.lastName} ({t.propertyName ? `${t.propertyName} - Unit ${t.unitNumber}` : 'No Unit'})
                 </option>

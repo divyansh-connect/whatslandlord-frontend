@@ -27,6 +27,27 @@ const invoiceSchema = zod.object({
 
 type InvoiceFormInputs = zod.infer<typeof invoiceSchema>;
 
+export function isInvoiceEligibleTenant(
+  tenant: any,
+  activeUnits: any[],
+  allowTenantId?: string
+): boolean {
+  if (!tenant) return false;
+  if (allowTenantId && tenant.id === allowTenantId) return true;
+  if (String(tenant.status || '') !== 'Active') return false;
+  if (!tenant.unitId) return false;
+  if (Array.isArray(activeUnits) && activeUnits.length > 0 && !activeUnits.some((u: any) => u.id === tenant.unitId)) {
+    return false;
+  }
+  if (tenant.canCreateInvoice !== undefined) {
+    return Boolean(tenant.canCreateInvoice);
+  }
+  if (tenant.hasActiveLease !== undefined) {
+    return Boolean(tenant.hasActiveLease);
+  }
+  return true;
+}
+
 interface CreateInvoiceDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -151,7 +172,7 @@ export const CreateInvoiceDialog: React.FC<CreateInvoiceDialogProps> = ({
             <Select {...register('tenantId')}>
               <option value="">Select Resident...</option>
               {tenants
-                .filter((t: any) => t.unitId || t.id === initialTenantId)
+                .filter((t: any) => isInvoiceEligibleTenant(t, units, initialTenantId))
                 .map((t: any) => (
                   <option key={t.id} value={t.id}>
                     {t.firstName} {t.lastName} ({t.propertyName ? `${t.propertyName} - Unit ${t.unitNumber}` : 'No Unit'})

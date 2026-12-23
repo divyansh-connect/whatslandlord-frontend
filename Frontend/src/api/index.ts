@@ -575,6 +575,14 @@ export const api = {
           propertyId: t.unit?.propertyId,
           propertyName: t.unit?.property?.name || 'Unassigned',
           status: t.status,
+          leases: t.leases || undefined,
+          hasActiveLease:
+            t.hasActiveLease !== undefined
+              ? Boolean(t.hasActiveLease)
+              : Array.isArray(t.leases)
+              ? t.leases.some((l: any) => l.status === 'Active')
+              : undefined,
+          canCreateInvoice: t.canCreateInvoice,
           createdAt: t.createdAt,
           screeningReports: t.screeningReports || [],
           invoices: t.invoices || [],
