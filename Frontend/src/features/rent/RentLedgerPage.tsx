@@ -11,7 +11,7 @@ import { ColumnDef } from '@tanstack/react-table';
 import { useSearch, useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../../store/useStore';
-import { EditPaymentModal } from './EditPaymentModal';
+import { EditPaymentModal, isTenantOnlinePayment } from './EditPaymentModal';
 
 interface LedgerItem {
   id: string;
@@ -256,10 +256,7 @@ export const RentLedgerPage: React.FC = () => {
         const tenantObj = tenants.find((tItem) => `${tItem.firstName} ${tItem.lastName}` === item.tenantName);
 
         const isPayment = item.transactionType === 'Payment';
-        const isTenantOnline =
-          item.createdBy === 'Tenant' ||
-          item.createdBy === 'Tenant Portal' ||
-          ['Razorpay', 'Stripe', 'AuthorizeNet'].includes(item.paymentMethod);
+        const isTenantOnline = isTenantOnlinePayment(item);
         const canEditPayment = !isCollectionManager && isPayment && !isTenantOnline && (item.paymentId || (item.id && String(item.id).startsWith('led-pay-')));
 
         return (

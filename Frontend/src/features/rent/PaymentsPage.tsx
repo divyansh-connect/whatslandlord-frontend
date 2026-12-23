@@ -14,7 +14,7 @@ import { Plus, Eye, Pencil, Trash2, Download } from 'lucide-react';
 import { ColumnDef } from '@tanstack/react-table';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../../store/useStore';
-import { EditPaymentModal } from './EditPaymentModal';
+import { EditPaymentModal, isTenantOnlinePayment } from './EditPaymentModal';
 
 export const PaymentsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -159,10 +159,7 @@ export const PaymentsPage: React.FC = () => {
       header: t('rentPaymentsPage.actions'),
       cell: ({ row }) => {
         const pay = row.original as any;
-        const isTenantOnline =
-          pay.createdBy === 'Tenant' ||
-          pay.createdBy === 'Tenant Portal' ||
-          ['Razorpay', 'Stripe', 'AuthorizeNet'].includes(pay.paymentMethod);
+        const isTenantOnline = isTenantOnlinePayment(pay);
 
         return (
           <div className="flex space-x-1">

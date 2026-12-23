@@ -13,6 +13,20 @@ interface EditPaymentModalProps {
   onOpenChange: (open: boolean) => void;
 }
 
+export function isTenantOnlinePayment(payment: any): boolean {
+  const createdByStr = String(payment?.createdBy || '').toLowerCase().trim();
+  const methodStr = String(payment?.paymentMethod || '').trim();
+  const refStr = String(payment?.referenceNumber || '').toUpperCase().trim();
+  return (
+    createdByStr === 'tenant' ||
+    createdByStr.startsWith('tenant portal') ||
+    ['Razorpay', 'Stripe', 'AuthorizeNet'].includes(methodStr) ||
+    refStr.startsWith('STRIPE-') ||
+    refStr.startsWith('RAZORPAY-') ||
+    refStr.startsWith('AUTHNET-')
+  );
+}
+
 export const EditPaymentModal: React.FC<EditPaymentModalProps> = ({ payment, open, onOpenChange }) => {
   const queryClient = useQueryClient();
 
@@ -47,10 +61,7 @@ export const EditPaymentModal: React.FC<EditPaymentModalProps> = ({ payment, ope
     },
   });
 
-  const isTenantOnline =
-    payment?.createdBy === 'Tenant' ||
-    payment?.createdBy === 'Tenant Portal' ||
-    ['Razorpay', 'Stripe', 'AuthorizeNet'].includes(payment?.paymentMethod);
+  const isTenantOnline = isTenantOnlinePayment(payment);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
