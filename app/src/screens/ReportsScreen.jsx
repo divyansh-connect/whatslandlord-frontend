@@ -1970,7 +1970,7 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
         { label: 'All Statuses', value: '' },
         { label: 'Unpaid', value: 'Unpaid' },
         { label: 'Overdue', value: 'Overdue' },
-        { label: 'Partially Paid', value: 'Partial' },
+        { label: 'Partially Paid', value: 'Partially Paid' },
       ];
     }
     if (selectedReportId === 'payment-history') {

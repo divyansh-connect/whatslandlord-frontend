@@ -801,8 +801,17 @@ export const ManagerRentPaymentsScreen = ({
   // REAL DASHBOARD METRIC CALCULATIONS (Identical to Web RentDashboardPage.tsx)
   // ==============================================================
   const dashboardMetrics = useMemo(() => {
-    const paidPayments = paymentsList.filter((p) => p.status === 'Paid' || Number(p.amount) > 0);
-    const monthlyCollected = paidPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+    const now = new Date();
+    const currMonthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const isSettledPay = (p) => {
+      const st = String(p?.status || '').toLowerCase().replace(/[\s_-]/g, '');
+      return st === 'paid' || st === 'partiallypaid' || st === 'partial' || st === 'cleared' || st === 'completed' || (!st && Number(p?.amount) > 0);
+    };
+    const paidPayments = paymentsList.filter(isSettledPay);
+    const currentMonthPayments = paidPayments.filter((p) =>
+      String(p.paidDate || p.createdAt || '').startsWith(currMonthPrefix)
+    );
+    const monthlyCollected = currentMonthPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 
     const overdueInvoices = invoicesList.filter(
       (i) => i.status === 'Overdue' || (i.status !== 'Paid' && (Number(i.balance) > 0 || Number(i.amount) > Number(i.paidAmount || 0)))
@@ -1008,9 +1017,15 @@ export const ManagerRentPaymentsScreen = ({
           }));
       }
 
-      case 'monthlyCollected':
+      case 'monthlyCollected': {
+        const now = new Date();
+        const currMonthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
         return paymentsList
-          .filter((p) => p.status === 'Paid' || Number(p.amount) > 0)
+          .filter((p) => {
+            const st = String(p?.status || '').toLowerCase().replace(/[\s_-]/g, '');
+            const isSettled = st === 'paid' || st === 'partiallypaid' || st === 'partial' || st === 'cleared' || st === 'completed' || (!st && Number(p?.amount) > 0);
+            return isSettled && String(p.paidDate || p.createdAt || '').startsWith(currMonthPrefix);
+          })
           .filter((p) => !q || (p.tenantName && p.tenantName.toLowerCase().includes(q)) || (p.propertyName && p.propertyName.toLowerCase().includes(q)))
           .map((p) => ({
             id: p.id,
@@ -1021,6 +1036,7 @@ export const ManagerRentPaymentsScreen = ({
             raw: p,
             type: 'payment',
           }));
+      }
 
       case 'outstandingBalance': {
         const unpaidInvoices = invoicesList.filter(
