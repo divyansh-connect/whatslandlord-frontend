@@ -32,7 +32,7 @@ export const UnitsPage: React.FC = () => {
 
   // Change status modal state
   const [statusUnitId, setStatusUnitId] = useState<string | null>(null);
-  const [selectedStatus, setSelectedStatus] = useState<any>('Vacant');
+  const [selectedStatus, setSelectedStatus] = useState<any>('Reserved');
 
   // Quick Late Fee modal state
   const [lateFeeUnit, setLateFeeUnit] = useState<any | null>(null);
@@ -273,8 +273,11 @@ export const UnitsPage: React.FC = () => {
             variant="ghost"
             size="icon"
             onClick={() => {
+              const cur = String(row.original.status || '');
               setStatusUnitId(row.original.id);
-              setSelectedStatus(row.original.status);
+              setSelectedStatus(
+                cur === 'UnderMaintenance' || cur === 'Under Maintenance' ? 'UnderMaintenance' : 'Reserved'
+              );
             }}
             title="Change Status"
           >
@@ -418,10 +421,8 @@ export const UnitsPage: React.FC = () => {
       >
         <div className="space-y-4 pt-2">
           <Select value={selectedStatus} onChange={(e) => setSelectedStatus(e.target.value as any)}>
-            <option value="Vacant">Vacant</option>
-            <option value="Occupied">Occupied</option>
             <option value="Reserved">Reserved</option>
-            <option value="Under Maintenance">Under Maintenance</option>
+            <option value="UnderMaintenance">Under Maintenance</option>
           </Select>
           <div className="flex justify-end space-x-2 pt-2">
             <Button variant="outline" onClick={() => setStatusUnitId(null)}>Cancel</Button>
