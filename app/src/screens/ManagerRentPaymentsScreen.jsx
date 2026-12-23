@@ -3250,16 +3250,31 @@ export const ManagerRentPaymentsScreen = ({
                 </TouchableOpacity>
                 {activePicker === 'tenant_inv' && (
                   <View style={styles.inlineDropdownCard}>
-                    {tenants.filter((t) => t.unitId || t.unit).length === 0 ? (
-                      <View style={{ padding: 12 }}>
-                        <Text style={[styles.inlineDropdownText, { color: '#94a3b8' }]} allowFontScaling={false}>
-                          No residents with assigned units found
-                        </Text>
-                      </View>
-                    ) : (
-                      tenants
-                        .filter((t) => t.unitId || t.unit)
-                        .map((opt) => {
+                    {(() => {
+                      const eligibleTenants = (tenants || []).filter((t) => {
+                        if (!t || !t.unitId) return false;
+                        if (String(t.status || '') !== 'Active') return false;
+                        if (Array.isArray(units) && units.length > 0 && !units.some((u) => u.id === t.unitId)) {
+                          return false;
+                        }
+                        if (t.canCreateInvoice !== undefined) {
+                          return Boolean(t.canCreateInvoice);
+                        }
+                        if (t.hasActiveLease !== undefined) {
+                          return Boolean(t.hasActiveLease);
+                        }
+                        return true;
+                      });
+                      if (eligibleTenants.length === 0) {
+                        return (
+                          <View style={{ padding: 12 }}>
+                            <Text style={[styles.inlineDropdownText, { color: '#94a3b8' }]} allowFontScaling={false}>
+                              No residents with active leases & units found
+                            </Text>
+                          </View>
+                        );
+                      }
+                      return eligibleTenants.map((opt) => {
                           const unitObj = units.find((u) => u.id === opt.unitId) || opt.unit;
                           const unitStr = unitObj?.unitNumber ? ` (Unit ${unitObj.unitNumber})` : (opt.unitNumber ? ` (Unit ${opt.unitNumber})` : '');
                           const label = `${opt.firstName || ''} ${opt.lastName || ''}`.trim() + unitStr;
@@ -3279,8 +3294,8 @@ export const ManagerRentPaymentsScreen = ({
                               {isActive && <Ionicons name="checkmark" size={16} color="#38bdf8" />}
                             </TouchableOpacity>
                           );
-                        })
-                    )}
+                        });
+                    })()}
                   </View>
                 )}
 
