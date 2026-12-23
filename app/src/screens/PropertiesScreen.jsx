@@ -2011,7 +2011,8 @@ export const PropertiesScreen = ({
     if (!statusChangeUnit) return;
     try {
       setSubmitting(true);
-      await apiClient.put(`/units/${statusChangeUnit.id}`, { status: newStatusValue }, logout, refreshAccessToken);
+      const apiStatus = newStatusValue === 'Under Maintenance' ? 'UnderMaintenance' : newStatusValue;
+      await apiClient.put(`/units/${statusChangeUnit.id}`, { status: apiStatus }, logout, refreshAccessToken);
       Alert.alert('Success', 'Status updated.');
       setStatusChangeUnit(null);
       fetchAllData();
@@ -2385,8 +2386,11 @@ export const PropertiesScreen = ({
                         <TouchableOpacity
                           style={styles.btnSmall}
                           onPress={() => {
+                            const cur = String(u.status || '');
                             setStatusChangeUnit(u);
-                            setNewStatusValue(u.status || 'Vacant');
+                            setNewStatusValue(
+                              cur === 'UnderMaintenance' || cur === 'Under Maintenance' ? 'Under Maintenance' : 'Reserved'
+                            );
                           }}
                         >
                           <Ionicons name="swap-horizontal-outline" size={14} color={colors.textSecondary} />
@@ -3054,7 +3058,7 @@ export const PropertiesScreen = ({
             <View style={styles.modalCard}>
               <Text style={styles.modalTitle} allowFontScaling={false}>Change Status — Unit {statusChangeUnit?.unitNumber}</Text>
               <View style={{ marginVertical: 10 }}>
-                {UNIT_STATUSES.map((st) => (
+                {['Reserved', 'Under Maintenance'].map((st) => (
                   <TouchableOpacity
                     key={st}
                     style={[styles.pickerRow, newStatusValue === st && styles.pickerRowSelected]}
