@@ -2272,23 +2272,49 @@ export const LeadsScreen = ({ onNavigate, onBack, initialTab = 'leads', targetLe
           label: t.name || `${t.firstName || ''} ${t.lastName || ''}`.trim() || `Tenant #${t.id}`
         }));
       case 'leaseTenant':
-        return tenants.map(t => {
-          const isApproved = Boolean(
-            t.screeningReports?.some((r) => r.status === 'Completed' || r.status === 'Approved') ||
-            t.screeningStatus === 'Approved' ||
-            t.screeningStatus === 'Completed'
-          );
-          const fullName = `${t.firstName || ''} ${t.lastName || ''}`.trim() || t.name || `Tenant #${t.id}`;
-          const email = t.email ? ` (${t.email})` : ' (No email)';
-          const approvedTag = isApproved ? ' - Screening Approved' : '';
-          return {
-            value: t.id,
-            isApproved,
-            label: `${fullName}${email}${approvedTag}`,
-          };
-        });
       case 'screeningApplicant': {
-        const list = tenants.map(t => ({
+        const available = tenants.filter((t) => {
+          if (!t || String(t.status || '') === 'Inactive') return false;
+          if (t.unitId) return false;
+          if (t.hasActiveLease) return false;
+          if (
+            Array.isArray(t.leases) &&
+            t.leases.some((l) => l.status === 'Active' || l.status === 'Pending_Move_In')
+          ) {
+            return false;
+          }
+          if (
+            Array.isArray(leasesList) &&
+            leasesList.some(
+              (l) =>
+                l.tenantId === t.id &&
+                (l.status === 'Active' || l.status === 'Pending_Move_In')
+            )
+          ) {
+            return false;
+          }
+          return true;
+        });
+
+        if (activePicker === 'leaseTenant') {
+          return available.map((t) => {
+            const isApproved = Boolean(
+              t.screeningReports?.some((r) => r.status === 'Completed' || r.status === 'Approved') ||
+              t.screeningStatus === 'Approved' ||
+              t.screeningStatus === 'Completed'
+            );
+            const fullName = `${t.firstName || ''} ${t.lastName || ''}`.trim() || t.name || `Tenant #${t.id}`;
+            const email = t.email ? ` (${t.email})` : ' (No email)';
+            const approvedTag = isApproved ? ' - Screening Approved' : '';
+            return {
+              value: t.id,
+              isApproved,
+              label: `${fullName}${email}${approvedTag}`,
+            };
+          });
+        }
+
+        const list = available.map((t) => ({
           value: t.id,
           label: `${t.name || `${t.firstName || ''} ${t.lastName || ''}`.trim() || `Applicant #${t.id}`} (${t.email || 'Resident'})`.trim(),
         }));
