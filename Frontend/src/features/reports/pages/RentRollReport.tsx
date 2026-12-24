@@ -9,7 +9,7 @@ import { ReportDetailsModal } from '../components/ReportDetailsModal';
 import { useReportFilters } from '../hooks/useReportFilters';
 import { useReportExport } from '../hooks/useReportExport';
 import { useReportDataFilter } from '../hooks/useReportDataFilter';
-import { DollarSign, TrendingUp, TrendingDown, ShieldCheck, Eye } from 'lucide-react';
+import { DollarSign, TrendingUp, TrendingDown, ShieldCheck, Eye, AlertCircle, RefreshCw } from 'lucide-react';
 
 export const RentRollReport: React.FC = () => {
   const { filters, setFilterVal, resetFilters } = useReportFilters('startDate');
@@ -17,7 +17,7 @@ export const RentRollReport: React.FC = () => {
   const [selectedRow, setSelectedRow] = useState<any>(null);
 
   // Query Rent Roll data
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['report-rent-roll', filters],
     queryFn: () => reportApi.getRentRoll(filters),
     staleTime: 0,
@@ -252,71 +252,92 @@ export const RentRollReport: React.FC = () => {
         statusOptions={['Active', 'Occupied', 'Vacant', 'Pending Move In', 'Draft', 'Expired', 'Terminated', 'Ended']}
       />
 
-      {/* KPI Cards Header */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-4 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/50 rounded-xl flex items-center justify-between">
-          <div>
-            <span className="text-[10px] font-extrabold text-emerald-700 dark:text-emerald-400 uppercase tracking-wide">Total Actual Monthly Rent</span>
-            <h3 className="text-xl font-black text-emerald-950 dark:text-emerald-200 mt-0.5">
-              ${summary.totalMonthlyRent.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-            </h3>
-          </div>
-          <div className="p-2.5 bg-emerald-100 dark:bg-emerald-900/40 rounded-lg text-emerald-700 dark:text-emerald-300">
-            <DollarSign className="w-5 h-5" />
-          </div>
+      {isError ? (
+        <div className="p-8 bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/50 rounded-2xl text-center space-y-3">
+          <AlertCircle className="w-8 h-8 text-rose-500 mx-auto" />
+          <h3 className="text-sm font-black text-rose-900 dark:text-rose-200">
+            Could not load Rent Roll report
+          </h3>
+          <p className="text-xs font-medium text-rose-700 dark:text-rose-300 max-w-md mx-auto">
+            {(error as any)?.message || 'Failed to fetch data from the server. Please try again.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition"
+          >
+            <RefreshCw className="w-3.5 h-3.5" /> Retry
+          </button>
         </div>
+      ) : (
+        <>
+          {/* KPI Cards Header */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="p-4 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/50 rounded-xl flex items-center justify-between">
+              <div>
+                <span className="text-[10px] font-extrabold text-emerald-700 dark:text-emerald-400 uppercase tracking-wide">Total Actual Monthly Rent</span>
+                <h3 className="text-xl font-black text-emerald-950 dark:text-emerald-200 mt-0.5">
+                  ${summary.totalMonthlyRent.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                </h3>
+              </div>
+              <div className="p-2.5 bg-emerald-100 dark:bg-emerald-900/40 rounded-lg text-emerald-700 dark:text-emerald-300">
+                <DollarSign className="w-5 h-5" />
+              </div>
+            </div>
 
-        <div className="p-4 bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/50 rounded-xl flex items-center justify-between">
-          <div>
-            <span className="text-[10px] font-extrabold text-blue-700 dark:text-blue-400 uppercase tracking-wide">Total Potential Rent</span>
-            <h3 className="text-xl font-black text-blue-950 dark:text-blue-200 mt-0.5">
-              ${summary.totalPotentialRent.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-            </h3>
-          </div>
-          <div className="p-2.5 bg-blue-100 dark:bg-blue-900/40 rounded-lg text-blue-700 dark:text-blue-300">
-            <TrendingUp className="w-5 h-5" />
-          </div>
-        </div>
+            <div className="p-4 bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/50 rounded-xl flex items-center justify-between">
+              <div>
+                <span className="text-[10px] font-extrabold text-blue-700 dark:text-blue-400 uppercase tracking-wide">Total Potential Rent</span>
+                <h3 className="text-xl font-black text-blue-950 dark:text-blue-200 mt-0.5">
+                  ${summary.totalPotentialRent.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                </h3>
+              </div>
+              <div className="p-2.5 bg-blue-100 dark:bg-blue-900/40 rounded-lg text-blue-700 dark:text-blue-300">
+                <TrendingUp className="w-5 h-5" />
+              </div>
+            </div>
 
-        <div className="p-4 bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/50 rounded-xl flex items-center justify-between">
-          <div>
-            <span className="text-[10px] font-extrabold text-rose-700 dark:text-rose-400 uppercase tracking-wide">Total Vacancy Loss</span>
-            <h3 className="text-xl font-black text-rose-950 dark:text-rose-200 mt-0.5">
-              ${summary.totalVacancyLoss.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-            </h3>
-          </div>
-          <div className="p-2.5 bg-rose-100 dark:bg-rose-900/40 rounded-lg text-rose-700 dark:text-rose-300">
-            <TrendingDown className="w-5 h-5" />
-          </div>
-        </div>
+            <div className="p-4 bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/50 rounded-xl flex items-center justify-between">
+              <div>
+                <span className="text-[10px] font-extrabold text-rose-700 dark:text-rose-400 uppercase tracking-wide">Total Vacancy Loss</span>
+                <h3 className="text-xl font-black text-rose-950 dark:text-rose-200 mt-0.5">
+                  ${summary.totalVacancyLoss.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                </h3>
+              </div>
+              <div className="p-2.5 bg-rose-100 dark:bg-rose-900/40 rounded-lg text-rose-700 dark:text-rose-300">
+                <TrendingDown className="w-5 h-5" />
+              </div>
+            </div>
 
-        <div className="p-4 bg-indigo-50 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-900/50 rounded-xl flex items-center justify-between">
-          <div>
-            <span className="text-[10px] font-extrabold text-indigo-700 dark:text-indigo-400 uppercase tracking-wide">Security Deposits Held</span>
-            <h3 className="text-xl font-black text-indigo-950 dark:text-indigo-200 mt-0.5">
-              ${summary.totalSecurityDeposits.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-            </h3>
+            <div className="p-4 bg-indigo-50 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-900/50 rounded-xl flex items-center justify-between">
+              <div>
+                <span className="text-[10px] font-extrabold text-indigo-700 dark:text-indigo-400 uppercase tracking-wide">Security Deposits Held</span>
+                <h3 className="text-xl font-black text-indigo-950 dark:text-indigo-200 mt-0.5">
+                  ${summary.totalSecurityDeposits.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                </h3>
+              </div>
+              <div className="p-2.5 bg-indigo-100 dark:bg-indigo-900/40 rounded-lg text-indigo-700 dark:text-indigo-300">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+            </div>
           </div>
-          <div className="p-2.5 bg-indigo-100 dark:bg-indigo-900/40 rounded-lg text-indigo-700 dark:text-indigo-300">
-            <ShieldCheck className="w-5 h-5" />
-          </div>
-        </div>
-      </div>
 
-      <ReportTable
-        columns={columns}
-        data={filteredReportItems}
-        isLoading={isLoading}
-        pagination={data?.pagination}
-        onPageChange={(page) => setFilterVal('page', page)}
-        onSort={(key) => {
-          const order = filters.sortBy === key && filters.sortOrder === 'asc' ? 'desc' : 'asc';
-          setFilterVal('sortBy', key);
-          setFilterVal('sortOrder', order);
-        }}
-        sortBy={filters.sortBy}
-        sortOrder={filters.sortOrder}
-      />
+          <ReportTable
+            columns={columns}
+            data={filteredReportItems}
+            isLoading={isLoading}
+            pagination={data?.pagination}
+            onPageChange={(page) => setFilterVal('page', page)}
+            onSort={(key) => {
+              const order = filters.sortBy === key && filters.sortOrder === 'asc' ? 'desc' : 'asc';
+              setFilterVal('sortBy', key);
+              setFilterVal('sortOrder', order);
+            }}
+            sortBy={filters.sortBy}
+            sortOrder={filters.sortOrder}
+          />
+        </>
+      )}
 
       {selectedRow && (
         <ReportDetailsModal

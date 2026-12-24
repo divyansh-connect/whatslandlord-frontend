@@ -1243,15 +1243,11 @@ const buildPaymentHistoryFallback = async (params: any = {}): Promise<ReportResp
 
 export const reportApi = {
   getRentRoll: async (params: any): Promise<ReportResponse<RentRollItem>> => {
-    try {
-      const res: any = await apiClient.get(`/reports/rent-roll${buildQuery(params)}`);
-      if (res && Array.isArray(res.data)) {
-        return res;
-      }
-    } catch (err) {
-      console.warn('Rent roll endpoint failed, trying fallback:', err);
+    const res: any = await apiClient.get(`/reports/rent-roll${buildQuery(params)}`);
+    if (res && Array.isArray(res.data)) {
+      return res;
     }
-    return await buildRentRollFallback(params);
+    throw new Error('Failed to load Rent Roll report data.');
   },
 
   getOccupancy: async (params: any): Promise<ReportResponse<OccupancyItem>> => {

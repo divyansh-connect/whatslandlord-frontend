@@ -26,7 +26,7 @@ export const MoveInOutPage: React.FC = () => {
     queryFn: () => api.leasing.getLeases(),
   });
 
-  const isLoading = isLoadingMoves && isLoadingLeases;
+  const isLoading = isLoadingMoves || isLoadingLeases;
   const isFetching = isFetchingMoves || isFetchingLeases;
   const refetch = () => {
     refetchMoves();

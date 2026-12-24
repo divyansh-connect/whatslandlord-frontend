@@ -435,9 +435,6 @@ export const api = {
         subtitle: leaseData ? `${leaseData.tenantName || 'Resident'} • ${leaseData.propertyName || 'Property'}` : '',
         data: leaseData || { id },
       });
-      try {
-        await apiClient.delete(`/leases/${id}`);
-      } catch (e) {}
       return true;
     },
     updateMoveIn: async (id: string, data: any) => {
@@ -4207,6 +4204,14 @@ export const api = {
         const lRes: any = await apiClient.get(`/leases/${cleanId}`);
         const lease = lRes?.data || lRes;
         if (lease?.id) {
+          if (lease.moveIn?.id) {
+            return {
+              ...lease.moveIn,
+              lease,
+              unit: lease.unit,
+              inspections: lease.moveIn.inspections || [],
+            };
+          }
           return {
             id,
             leaseId: lease.id,
