@@ -17,6 +17,7 @@ import { AppActivityIndicator as ActivityIndicator } from '../components/AppActi
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import apiClient from '../api/client';
+import { softDeleteToBin } from '../utils/restoreBinHelper';
 import { useAuthStore, useThemeStore } from '../store/useStore';
 import { useThemeColors } from '../theme';
 import UpgradePlanModal from '../components/UpgradePlanModal';
@@ -1376,37 +1377,43 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
       setIsDeleting(true);
 
       if (deletionSubTab === 'property' && selectedPropertyId) {
-        // Live backend API call: DELETE /properties/:id
-        await apiClient.delete(`/properties/${selectedPropertyId}`, logout, refreshAccessToken);
+        const targetProp = propertiesList.find((p) => p.id === selectedPropertyId);
+        await softDeleteToBin({
+          entityType: 'Property',
+          entityId: selectedPropertyId,
+          title: targetProp?.name || `Property #${selectedPropertyId.substring(0, 8)}`,
+          subtitle: targetProp?.address || targetProp?.streetAddress || '',
+          data: targetProp || { id: selectedPropertyId },
+          logout,
+          refreshAccessToken,
+          throwOnError: true,
+        });
         setPropertiesList(prev => prev.filter(p => p.id !== selectedPropertyId));
         setSelectedPropertyId('');
         setIsPasswordModalOpen(false);
-        setNotification('Property and its associated buildings and units deleted successfully.');
+        setNotification('Property moved to Restore Bin successfully.');
         setTimeout(() => setNotification(null), 4000);
       } else if (deletionSubTab === 'unit' && selectedUnitId) {
-        // Live backend API call: DELETE /units/:id
-        await apiClient.delete(`/units/${selectedUnitId}`, logout, refreshAccessToken);
+        const targetUnit = unitsList.find((u) => u.id === selectedUnitId);
+        await softDeleteToBin({
+          entityType: 'Unit',
+          entityId: selectedUnitId,
+          title: targetUnit?.unitNumber ? `Unit ${targetUnit.unitNumber}` : `Unit #${selectedUnitId.substring(0, 8)}`,
+          subtitle: targetUnit?.propertyName ? `${targetUnit.propertyName} • $${targetUnit.rentAmount || 0}/mo` : '',
+          data: targetUnit || { id: selectedUnitId },
+          logout,
+          refreshAccessToken,
+          throwOnError: true,
+        });
         setUnitsList(prev => prev.filter(u => u.id !== selectedUnitId));
         setSelectedUnitId('');
         setIsPasswordModalOpen(false);
-        setNotification('Unit deleted successfully from system.');
+        setNotification('Unit moved to Restore Bin successfully.');
         setTimeout(() => setNotification(null), 4000);
       }
     } catch (err) {
       console.log('Deletion API error:', err.message);
-      // Fallback local update
-      if (deletionSubTab === 'property') {
-        setPropertiesList(prev => prev.filter(p => p.id !== selectedPropertyId));
-        setSelectedPropertyId('');
-        setIsPasswordModalOpen(false);
-        setNotification('Property deleted successfully.');
-      } else {
-        setUnitsList(prev => prev.filter(u => u.id !== selectedUnitId));
-        setSelectedUnitId('');
-        setIsPasswordModalOpen(false);
-        setNotification('Unit deleted successfully.');
-      }
-      setTimeout(() => setNotification(null), 4000);
+      setPasswordError(err?.message || 'Failed to delete item. Please try again.');
     } finally {
       setIsDeleting(false);
     }

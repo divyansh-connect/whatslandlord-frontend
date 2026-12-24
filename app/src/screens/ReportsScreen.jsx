@@ -108,6 +108,7 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
   // Data lists states
   const [reportData, setReportData] = useState([]);
   const [summaryData, setSummaryData] = useState(null);
+  const [reportError, setReportError] = useState('');
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
@@ -301,6 +302,7 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
     if (!selectedReportId) return;
 
     try {
+      setReportError('');
       if (showLoadingIndicator && reportData.length === 0) setLoading(true);
       spinReloadButton();
 
@@ -466,7 +468,10 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
     } catch (error) {
       console.log(`Failed loading report ${selectedReportId}:`, error?.message || error);
       if (isMountedRef.current) {
-        Alert.alert('Report Notice', `Could not fetch ${reportTitle}. Please verify connection.`);
+        const msg = error?.message || `Could not fetch ${reportTitle || 'report'}. Please check your connection and try again.`;
+        setReportError(msg);
+        setReportData([]);
+        setSummaryData(null);
       }
     } finally {
       if (isMountedRef.current) {
@@ -507,6 +512,7 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
     setEndDate('');
     setReportData([]);
     setSummaryData(null);
+    setReportError('');
     setViewingItem(null);
     setSelectedReportId(rep.id);
   };
@@ -517,6 +523,7 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
     setReportDesc('');
     setReportData([]);
     setSummaryData(null);
+    setReportError('');
     setViewingItem(null);
     setExpandedFilterSection(null);
   };
@@ -2215,6 +2222,23 @@ export const ReportsScreen = ({ onNavigate, onBack }) => {
               <View style={styles.centerLoading}>
                 <ActivityIndicator size="large" color="#38bdf8" />
                 <Text style={styles.loadingText} allowFontScaling={false}>Loading report data...</Text>
+              </View>
+            ) : reportError ? (
+              <View style={{ marginTop: 16, padding: 24, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(244,63,94,0.35)', backgroundColor: 'rgba(244,63,94,0.08)', alignItems: 'center' }}>
+                <Ionicons name="alert-circle-outline" size={36} color="#f43f5e" />
+                <Text style={{ fontSize: 15, fontWeight: '800', color: '#f43f5e', marginTop: 8, textAlign: 'center' }} allowFontScaling={false}>
+                  Could not load {reportTitle || 'report'}
+                </Text>
+                <Text style={{ fontSize: 12, color: colors.textSecondary || '#94a3b8', marginTop: 6, textAlign: 'center' }} allowFontScaling={false}>
+                  {reportError}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => fetchReportData(true)}
+                  style={{ marginTop: 14, flexDirection: 'row', alignItems: 'center', backgroundColor: '#f43f5e', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 10 }}
+                >
+                  <Ionicons name="refresh" size={14} color="#fff" style={{ marginRight: 6 }} />
+                  <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }} allowFontScaling={false}>Retry</Text>
+                </TouchableOpacity>
               </View>
             ) : (
               <View style={{ width: '100%' }}>

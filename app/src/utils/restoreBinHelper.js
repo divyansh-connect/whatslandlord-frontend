@@ -12,6 +12,7 @@ export const softDeleteToBin = async ({
   data = {},
   logout,
   refreshAccessToken,
+  throwOnError = false,
 }) => {
   if (!entityType || !entityId) return;
   try {
@@ -29,6 +30,9 @@ export const softDeleteToBin = async ({
     );
   } catch (e) {
     console.warn('Soft-delete snapshot warning (non-blocking):', e?.message);
+    if (throwOnError) {
+      throw e;
+    }
   }
 };
 
