@@ -71,18 +71,6 @@ export const IntegrationsPage: React.FC = () => {
         hasToken: false,
       },
       {
-        id: 'int-sendgrid',
-        name: 'Twilio SendGrid (Email)',
-        provider: 'SENDGRID',
-        category: 'Communications',
-        description: 'Connect Twilio SendGrid to dispatch automated emails for tenant registrations, leases, and invoices.',
-        logo: '📧',
-        status: 'Inactive',
-        accountSid: '',
-        senderId: '',
-        hasToken: false,
-      },
-      {
         id: 'int-stripe',
         name: 'Stripe Payments',
         provider: 'STRIPE',
@@ -121,23 +109,7 @@ export const IntegrationsPage: React.FC = () => {
     ];
 
     const list = Array.isArray(dbIntegrations) && dbIntegrations.length > 0 ? [...dbIntegrations] : DEFAULT_LIST;
-    if (!list.some((i) => i.provider === 'SENDGRID')) {
-      const commIdx = list.findIndex((i) => i.provider === 'WHATSAPP');
-      const insertAt = commIdx !== -1 ? commIdx + 1 : 2;
-      list.splice(insertAt, 0, {
-        id: 'int-sendgrid',
-        name: 'Twilio SendGrid (Email)',
-        provider: 'SENDGRID',
-        category: 'Communications',
-        description: 'Connect Twilio SendGrid to dispatch automated emails for tenant registrations, leases, and invoices.',
-        logo: '📧',
-        status: 'Inactive',
-        accountSid: '',
-        senderId: '',
-        hasToken: false,
-      });
-    }
-    return list;
+    return list.filter((i) => i.provider !== 'SENDGRID');
   }, [dbIntegrations]);
 
   const saveMutation = useMutation({

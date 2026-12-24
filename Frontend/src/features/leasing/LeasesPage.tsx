@@ -157,15 +157,17 @@ export const LeasesPage: React.FC = () => {
               <AlertTriangle className="w-4 h-4" />
             </Button>
           )}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="text-rose-500 hover:text-rose-600 hover:bg-rose-500/10"
-            onClick={() => setDeleteLeaseItem(row.original)}
-            title="Delete Lease"
-          >
-            <Trash2 className="w-4 h-4" />
-          </Button>
+          {['Ended', 'Cancelled'].includes(String(row.original.status || '')) && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-rose-500 hover:text-rose-600 hover:bg-rose-500/10"
+              onClick={() => setDeleteLeaseItem(row.original)}
+              title="Delete Lease"
+            >
+              <Trash2 className="w-4 h-4" />
+            </Button>
+          )}
         </div>
       ),
     },
