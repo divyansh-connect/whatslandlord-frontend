@@ -856,10 +856,10 @@ export const UnitImportModal: React.FC<UnitImportModalProps> = ({
               </div>
               <div>
                 <DialogTitle className="text-xl font-bold text-foreground">
-                  Bulk Import Units (Vacant & Occupied)
+                  Bulk Import Units (Vacant)
                 </DialogTitle>
                 <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                  Import vacant or occupied rental units with automated tenant accounts & active leases.
+                  Import vacant rental units from Excel or CSV.
                 </DialogDescription>
               </div>
             </div>
@@ -876,30 +876,34 @@ export const UnitImportModal: React.FC<UnitImportModalProps> = ({
                 <Download className="w-3.5 h-3.5 text-primary" />
                 Vacant Template (.xlsx)
               </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleDownloadOccupiedTemplate}
-                className="text-xs font-semibold flex items-center gap-1.5 border-dashed hover:bg-muted bg-amber-500/5 border-amber-500/30 text-amber-600 dark:text-amber-400"
-                title="Download full template with tenant, move-in date & balance"
-              >
-                <Users className="w-3.5 h-3.5 text-amber-500" />
-                Occupied Template (.xlsx)
-              </Button>
+              {false && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleDownloadOccupiedTemplate}
+                  className="text-xs font-semibold flex items-center gap-1.5 border-dashed hover:bg-muted bg-amber-500/5 border-amber-500/30 text-amber-600 dark:text-amber-400"
+                  title="Download full template with tenant, move-in date & balance"
+                >
+                  <Users className="w-3.5 h-3.5 text-amber-500" />
+                  Occupied Template (.xlsx)
+                </Button>
+              )}
             </div>
           </div>
         </DialogHeader>
 
         <div className="flex-1 overflow-y-auto py-4 space-y-4 pr-1">
-          {/* 6-Month Invoicing Feature Hint Banner */}
-          <div className="p-2.5 px-3.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-xs text-blue-700 dark:text-blue-300 flex items-center justify-between">
-            <span className="flex items-center gap-2 font-medium">
-              <span>💡</span>
-              <span>
-                <strong>6-Month Past Invoicing Supported:</strong> Enter a start date from 6 months ago (e.g. 2026-06-01) in "Invoices From Date*" in the Occupied Template. The system will auto-generate all 6 monthly invoices and payment receipts chronologically. Full guide included in the template.
+          {/* 6-Month Invoicing Feature Hint Banner (Hidden along with Occupied Template) */}
+          {false && (
+            <div className="p-2.5 px-3.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-xs text-blue-700 dark:text-blue-300 flex items-center justify-between">
+              <span className="flex items-center gap-2 font-medium">
+                <span>💡</span>
+                <span>
+                  <strong>6-Month Past Invoicing Supported:</strong> Enter a start date from 6 months ago (e.g. 2026-06-01) in "Invoices From Date*" in the Occupied Template. The system will auto-generate all 6 monthly invoices and payment receipts chronologically. Full guide included in the template.
+                </span>
               </span>
-            </span>
-          </div>
+            </div>
+          )}
 
           {/* Import Execution Summary Banner & KPI Cards (Image 2) */}
           {executionSummary && (
@@ -1047,7 +1051,7 @@ export const UnitImportModal: React.FC<UnitImportModalProps> = ({
                     : 'Click to select or drag & drop Excel / CSV file'}
                 </p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Supports .xlsx, .xls, and .csv files with Vacant or Occupied records. System automatically detects tenant details.
+                  Supports .xlsx, .xls, and .csv files with Vacant unit records.
                 </p>
               </div>
             </div>
@@ -1307,7 +1311,7 @@ export const UnitImportModal: React.FC<UnitImportModalProps> = ({
         <DialogFooter className="shrink-0 pt-3 border-t border-border/60 flex flex-wrap items-center justify-between gap-3">
           <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
             <HelpCircle className="w-3.5 h-3.5 text-primary shrink-0" />
-            Occupied units automatically create Active Tenants, 1-year Leases & Opening Balance invoices.
+            Download the Vacant Template (.xlsx) and upload to import vacant units in bulk.
           </p>
           <div className="flex items-center space-x-2">
             <Button
