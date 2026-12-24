@@ -365,18 +365,6 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
       hasToken: false,
     },
     {
-      id: 'int-sendgrid',
-      name: 'Twilio SendGrid (Email)',
-      provider: 'SENDGRID',
-      category: 'Communications',
-      description: 'Connect Twilio SendGrid to dispatch automated emails for tenant registrations, leases, and invoices.',
-      logo: '📧',
-      status: 'Inactive',
-      accountSid: '',
-      senderId: '',
-      hasToken: false,
-    },
-    {
       id: 'int-stripe',
       name: 'Stripe Payments',
       provider: 'STRIPE',
@@ -562,23 +550,7 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
         const intRes = await apiClient.get('/integrations', logout, refreshAccessToken).catch(() => null);
         let intData = intRes?.data || intRes;
         if (Array.isArray(intData) && intData.length > 0) {
-          if (!intData.some(i => i.provider === 'SENDGRID')) {
-            const commIdx = intData.findIndex(i => i.provider === 'WHATSAPP');
-            const insertAt = commIdx !== -1 ? commIdx + 1 : 2;
-            intData.splice(insertAt, 0, {
-              id: 'int-sendgrid',
-              name: 'Twilio SendGrid (Email)',
-              provider: 'SENDGRID',
-              category: 'Communications',
-              description: 'Connect Twilio SendGrid to dispatch automated emails for tenant registrations, leases, and invoices.',
-              logo: '📧',
-              status: 'Inactive',
-              accountSid: '',
-              senderId: '',
-              hasToken: false,
-            });
-          }
-          setIntegrationsList(intData);
+          setIntegrationsList(intData.filter(i => i.provider !== 'SENDGRID'));
         }
       } catch (err) {}
 
