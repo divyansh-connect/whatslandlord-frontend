@@ -17,6 +17,7 @@ import { AppActivityIndicator as ActivityIndicator } from '../components/AppActi
 import apiClient from '../api/client';
 import { useAuthStore, useThemeStore } from '../store/useStore';
 import { useThemeColors } from '../theme';
+import { LANGUAGES, getLanguage } from '../i18n/languages';
 import { Ionicons } from '@expo/vector-icons';
 
 export const TenantProfileScreen = ({ onNavigate, onBack }) => {
@@ -700,32 +701,25 @@ export const TenantProfileScreen = ({ onNavigate, onBack }) => {
                       <Text style={styles.prefTitle} allowFontScaling={false}>
                         {es ? 'Idioma de la App' : 'App Language'}
                       </Text>
-                      <Text style={styles.prefSubtitle} allowFontScaling={false}>
-                        {language === 'es' ? 'Español' : 'English'}
+                      <Text translate="no" style={styles.prefSubtitle} allowFontScaling={false}>
+                        {getLanguage(language).label}
                       </Text>
                     </View>
                   </View>
 
                   <View style={styles.langSegmentGroup}>
-                    <TouchableOpacity
-                      style={[styles.langChip, language === 'en' && styles.langChipActive]}
-                      onPress={() => setLanguage('en')}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={[styles.langChipText, language === 'en' && styles.langChipTextActive]}>
-                        EN
-                      </Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={[styles.langChip, language === 'es' && styles.langChipActive]}
-                      onPress={() => setLanguage('es')}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={[styles.langChipText, language === 'es' && styles.langChipTextActive]}>
-                        ES
-                      </Text>
-                    </TouchableOpacity>
+                    {LANGUAGES.map(({ code }) => (
+                      <TouchableOpacity
+                        key={code}
+                        style={[styles.langChip, language === code && styles.langChipActive]}
+                        onPress={() => setLanguage(code)}
+                        activeOpacity={0.7}
+                      >
+                        <Text translate="no" style={[styles.langChipText, language === code && styles.langChipTextActive]}>
+                          {code.toUpperCase()}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
                   </View>
                 </View>
               </View>

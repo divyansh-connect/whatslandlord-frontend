@@ -1,11 +1,12 @@
 // Translates English UI text while it is being rendered.
 // Display only: component state, API payloads, comparisons and calculations always keep the original English value.
-import phrases from './phrases.es.json';
+import de from './phrases.de.json';
+import es from './phrases.es.json';
 
-const dictionary = phrases;
+const DICTIONARIES = { es, de };
 
 // "{0}" stands for a dynamic part, e.g. "Unit {0} deleted"
-const patterns = Object.keys(dictionary)
+const buildPatterns = (dictionary) => Object.keys(dictionary)
   .filter((key) => key.includes('{0}') && key.replace(/\{\d+\}/g, '').replace(/[^a-z]/g, '').length >= 3)
   .map((key) => {
     const literals = key.split(/\{\d+\}/);
@@ -16,14 +17,22 @@ const patterns = Object.keys(dictionary)
   })
   .sort((a, b) => b.size - a.size);
 
-let active = false;
+let active = '';
+let dictionary = {};
+let patterns = [];
 const cache = new Map();
 
+/** English, or a language without a phrase list, shows the original text. */
 export const setAutoTranslateLanguage = (language) => {
-  active = language === 'es';
+  const next = language && Object.prototype.hasOwnProperty.call(DICTIONARIES, language) ? language : '';
+  if (next === active) return;
+  active = next;
+  dictionary = DICTIONARIES[next] ?? {};
+  patterns = buildPatterns(dictionary);
+  cache.clear();
 };
 
-export const isAutoTranslateActive = () => active;
+export const isAutoTranslateActive = () => active !== '';
 
 // Splits off icons, spacing and punctuation around the phrase
 const split = (text) => {
@@ -46,6 +55,8 @@ const matchCase = (source, target) => {
   if (letters.length > 1 && letters === letters.toUpperCase()) return target.toUpperCase();
   const first = /\p{L}/u.exec(source)?.[0] ?? '';
   const isLower = first !== '' && first === first.toLowerCase();
+  // German nouns are capitalised everywhere
+  if (isLower && active === 'de') return target;
   // Keep acronyms such as "PDF" or "ID" intact
   if (isLower) return /^\p{Lu}(?!\p{Lu})/u.test(target) ? target[0].toLowerCase() + target.slice(1) : target;
   return target.replace(/\p{L}/u, (c) => c.toUpperCase());

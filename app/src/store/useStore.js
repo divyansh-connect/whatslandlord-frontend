@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { apiClient } from '../api/client';
 import { setAutoTranslateLanguage, translateText } from '../i18n/autoTranslate';
+import { getLanguage } from '../i18n/languages';
 
 // Native popups are not rendered through JSX, so translate their text here
 const nativeAlert = Alert.alert.bind(Alert);
@@ -54,7 +55,7 @@ export const safeStorage = {
 // --- Theme & Language Store ---
 export const useThemeStore = create((set, get) => ({
   theme: 'light', // Default is Light Mode (Dark mode OFF)
-  language: 'en', // 'en' | 'es'
+  language: 'en', // a code from i18n/languages.js
   toggleTheme: async () => {
     set((state) => {
       const newTheme = state.theme === 'light' ? 'dark' : 'light';
@@ -68,7 +69,7 @@ export const useThemeStore = create((set, get) => ({
   },
   // Changes the language on this device only
   applyLanguage: async (language) => {
-    const next = language === 'es' ? 'es' : 'en';
+    const next = getLanguage(language).code;
     setAutoTranslateLanguage(next);
     set({ language: next });
     await safeStorage.setItem('language', next);
@@ -94,7 +95,7 @@ export const useThemeStore = create((set, get) => ({
     setAutoTranslateLanguage(savedLang);
     set({
       theme: savedTheme === 'dark' ? 'dark' : 'light', // Defaults to light unless user explicitly saved 'dark'
-      language: (savedLang === 'es' || savedLang === 'hi' || savedLang === 'en') ? savedLang : 'en',
+      language: savedLang === 'hi' ? savedLang : getLanguage(savedLang).code,
     });
   },
 }));

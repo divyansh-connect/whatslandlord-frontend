@@ -158,7 +158,7 @@ export const RentScreen = () => {
           id: pay.id,
           date: pay.paidDate ? String(pay.paidDate).split('T')[0] : (pay.dueDate ? String(pay.dueDate).split('T')[0] : 'Recent'),
           type: 'Payment',
-          desc: `Rent Payment - ${pay.paymentMethod || pay.method || 'Online'}`,
+          desc: `Rent Payment - ${pay.paymentMethod === 'CashApp' ? 'Cash App' : pay.paymentMethod || pay.method || 'Online'}`,
           ref: `PAY-${String(pay.id || '').substring(0, 8).toUpperCase()}`,
           invoiceAmt: 0,
           paymentAmt: Number(pay.amount) || 0,

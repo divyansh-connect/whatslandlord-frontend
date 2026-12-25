@@ -859,7 +859,7 @@ export const ManagerRentPaymentsScreen = ({
     // Payment Channels Distribution
     const methodCounts = {};
     paidPayments.forEach((p) => {
-      const m = p.paymentMethod || 'ACH/Direct';
+      const m = p.paymentMethod === 'CashApp' ? 'Cash App' : p.paymentMethod || 'ACH/Direct';
       methodCounts[m] = (methodCounts[m] || 0) + 1;
     });
 
@@ -1068,7 +1068,7 @@ export const ManagerRentPaymentsScreen = ({
           .map((p) => ({
             id: p.id,
             title: p.tenantName || 'Tenant Payment',
-            subtitle: `${p.receiptNumber || '#RCPT'} · ${p.paidDate || 'Cleared'} · ${p.paymentMethod || 'ACH'}`,
+            subtitle: `${p.receiptNumber || '#RCPT'} · ${p.paidDate || 'Cleared'} · ${p.paymentMethod === 'CashApp' ? 'Cash App' : p.paymentMethod || 'ACH'}`,
             badge: formatCurrency(p.amount),
             badgeColor: '#38bdf8',
             raw: p,
@@ -1371,6 +1371,8 @@ export const ManagerRentPaymentsScreen = ({
         'Cash': 'Cash',
         'Check': 'Check',
         'Zelle': 'Zelle',
+        'Cash App': 'CashApp',
+        'CashApp': 'CashApp',
         'Wire Transfer': 'WireTransfer',
         'WireTransfer': 'WireTransfer',
         'Bank Transfer': 'BankTransfer',
@@ -1842,14 +1844,14 @@ export const ManagerRentPaymentsScreen = ({
             {activeTab === 'payments' && (
               <View style={styles.pillContainer}>
                 <View style={styles.filterDivider} />
-                {['', 'Zelle', 'Cash', 'Check', 'ACH'].map((m) => (
+                {['', 'Zelle', 'CashApp', 'Cash', 'Check', 'ACH'].map((m) => (
                   <TouchableOpacity
                     key={m || 'all-m'}
                     style={[styles.pillItem, selectedMethod === m && styles.pillItemActive]}
                     onPress={() => setSelectedMethod(m)}
                   >
                     <Text style={[styles.pillText, selectedMethod === m && styles.pillTextActive]} allowFontScaling={false}>
-                      {m || (language === 'es' ? 'Todos Métodos' : 'All Methods')}
+                      {(m === 'CashApp' ? 'Cash App' : m) || (language === 'es' ? 'Todos Métodos' : 'All Methods')}
                     </Text>
                   </TouchableOpacity>
                 ))}
@@ -2063,7 +2065,7 @@ export const ManagerRentPaymentsScreen = ({
                           <View style={{ flex: 1 }}>
                             <Text style={styles.recentPayTenant} allowFontScaling={false}>{p.tenantName}</Text>
                             <Text style={styles.recentPaySub} allowFontScaling={false}>
-                              Unit {p.unitNumber} • {p.paymentMethod} • {p.receiptNumber}
+                              Unit {p.unitNumber} • {p.paymentMethod === 'CashApp' ? 'Cash App' : p.paymentMethod} • {p.receiptNumber}
                             </Text>
                           </View>
                           <View style={{ alignItems: 'flex-end' }}>
@@ -2143,7 +2145,7 @@ export const ManagerRentPaymentsScreen = ({
                         </View>
                         <View style={styles.badgesRow}>
                           <View style={[styles.badge, { borderColor: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.12)' }]}>
-                            <Text style={[styles.badgeText, { color: '#10b981' }]} allowFontScaling={false}>{item.paymentMethod}</Text>
+                            <Text style={[styles.badgeText, { color: '#10b981' }]} allowFontScaling={false}>{item.paymentMethod === 'CashApp' ? 'Cash App' : item.paymentMethod}</Text>
                           </View>
                           <View style={[styles.badge, { borderColor: '#38bdf8', backgroundColor: 'rgba(56, 189, 248, 0.12)', marginLeft: 6 }]}>
                             <Text style={[styles.badgeText, { color: '#38bdf8' }]} allowFontScaling={false}>{item.status}</Text>
@@ -2655,7 +2657,7 @@ export const ManagerRentPaymentsScreen = ({
                 <View style={styles.rowBetween}>
                   <View style={[styles.detailBox, { flex: 1, marginRight: 8 }]}>
                     <Text style={styles.detailBoxLabel} allowFontScaling={false}>PAYMENT METHOD</Text>
-                    <Text style={styles.detailBoxValue} allowFontScaling={false}>{selectedReceipt.paymentMethod}</Text>
+                    <Text style={styles.detailBoxValue} allowFontScaling={false}>{selectedReceipt.paymentMethod === 'CashApp' ? 'Cash App' : selectedReceipt.paymentMethod}</Text>
                   </View>
                   <View style={[styles.detailBox, { flex: 1 }]}>
                     <Text style={styles.detailBoxLabel} allowFontScaling={false}>DATE PAID</Text>
@@ -3052,7 +3054,7 @@ export const ManagerRentPaymentsScreen = ({
                 </TouchableOpacity>
                 {activePicker === 'channel_pay' && (
                   <View style={styles.inlineDropdownCard}>
-                    {['Zelle', 'Cash', 'Check', 'ACH Direct', 'Credit Card'].map((c) => {
+                    {['Zelle', 'Cash App', 'Cash', 'Check', 'ACH Direct', 'Credit Card'].map((c) => {
                       const isActive = payChannel === c;
                       return (
                         <TouchableOpacity

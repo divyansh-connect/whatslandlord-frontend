@@ -19,6 +19,7 @@ import { AppActivityIndicator as ActivityIndicator } from '../components/AppActi
 import apiClient from '../api/client';
 import { useAuthStore, useThemeStore } from '../store/useStore';
 import { useTranslation } from '../i18n';
+import { LANGUAGES, getLanguage } from '../i18n/languages';
 import { Ionicons } from '@expo/vector-icons';
 import { changePasswordSchema, provisionUserSchema } from '../validations/mobile.validation';
 
@@ -26,7 +27,7 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
   const { user, logout, refreshAccessToken } = useAuthStore();
   const { theme, toggleTheme, language, setLanguage } = useThemeStore();
   const { t } = useTranslation();
-  const preferredLanguage = language === 'es' ? 'Spanish (Español)' : 'English (US)';
+  const preferredLanguage = getLanguage(language).name;
 
   const isDarkMode = theme === 'dark';
 
@@ -606,14 +607,14 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
               <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '700' }} allowFontScaling={false}>{t('profile.appLanguage')}</Text>
             </View>
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              {[{ code: 'en', label: 'English' }, { code: 'es', label: 'Español' }].map((opt) => (
+              {LANGUAGES.map((opt) => (
                 <TouchableOpacity
                   key={opt.code}
                   onPress={() => handleSelectLanguage(opt.code)}
                   style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, borderWidth: 1, borderColor: language === opt.code ? '#38bdf8' : colors.cardBorder, backgroundColor: language === opt.code ? 'rgba(56, 189, 248, 0.15)' : 'transparent' }}
                   activeOpacity={0.8}
                 >
-                  <Text style={{ color: language === opt.code ? '#38bdf8' : colors.textSecondary, fontSize: 12, fontWeight: '700' }} allowFontScaling={false}>{opt.label}</Text>
+                  <Text style={{ color: language === opt.code ? '#38bdf8' : colors.textSecondary, fontSize: 12, fontWeight: '700' }} allowFontScaling={false} translate="no">{opt.label}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -808,7 +809,7 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
                         {language === 'es' ? 'Idioma de la App' : 'App Language'}
                       </Text>
                       <Text style={[styles.prefSubtitle, { color: colors.textMuted }]} allowFontScaling={false}>
-                        {language === 'es' ? 'Seleccionar idioma (Inglés / Español)' : 'Select system language (English / Spanish)'}
+                        {language === 'es' ? 'Seleccionar idioma (Inglés / Español / Alemán)' : 'Select system language (English / Spanish / German)'}
                       </Text>
                     </View>
                   </View>
@@ -827,7 +828,7 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
                     activeOpacity={0.8}
                   >
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                      <Text style={{ fontSize: 16, marginRight: 8 }}>{language === 'es' ? '🇪🇸' : '🇺🇸'}</Text>
+                      <Text style={{ fontSize: 16, marginRight: 8 }}>{getLanguage(language).flag}</Text>
                       <Text style={[styles.formPickerText, { color: colors.textPrimary }]} allowFontScaling={false}>
                         {preferredLanguage}
                       </Text>
@@ -842,10 +843,7 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
                   {/* Dropdown Options List */}
                   {isLanguageDropdownOpen && (
                     <View style={[styles.inlineDropdownCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder, marginTop: 4 }]}>
-                      {[
-                        { code: 'en', label: 'English (US)', flag: '🇺🇸' },
-                        { code: 'es', label: 'Spanish (Español)', flag: '🇪🇸' }
-                      ].map((opt) => (
+                      {LANGUAGES.map((opt) => (
                         <TouchableOpacity
                           key={opt.code}
                           style={[
@@ -867,7 +865,7 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
                               ]}
                               allowFontScaling={false}
                             >
-                              {opt.label}
+                              {opt.name}
                             </Text>
                           </View>
                           {language === opt.code && <Ionicons name="checkmark" size={16} color="#38bdf8" />}
@@ -1114,7 +1112,7 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
                 {language === 'es' ? 'Idioma de la App' : 'App Language'}
               </Text>
               <Text style={[styles.prefSubtitle, { color: colors.textMuted }]} allowFontScaling={false}>
-                {language === 'es' ? 'Seleccionar idioma (Inglés / Español)' : 'Select system language (English / Spanish)'}
+                {language === 'es' ? 'Seleccionar idioma (Inglés / Español / Alemán)' : 'Select system language (English / Spanish / German)'}
               </Text>
             </View>
           </View>
@@ -1133,7 +1131,7 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
             activeOpacity={0.8}
           >
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Text style={{ fontSize: 16, marginRight: 8 }}>{language === 'es' ? '🇪🇸' : '🇺🇸'}</Text>
+              <Text style={{ fontSize: 16, marginRight: 8 }}>{getLanguage(language).flag}</Text>
               <Text style={[styles.formPickerText, { color: colors.textPrimary }]} allowFontScaling={false}>
                 {preferredLanguage}
               </Text>
@@ -1148,10 +1146,7 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
           {/* Dropdown Options List */}
           {isLanguageDropdownOpen && (
             <View style={[styles.inlineDropdownCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder, marginTop: 4 }]}>
-              {[
-                { code: 'en', label: 'English (US)', flag: '🇺🇸' },
-                { code: 'es', label: 'Spanish (Español)', flag: '🇪🇸' }
-              ].map((opt) => (
+              {LANGUAGES.map((opt) => (
                 <TouchableOpacity
                   key={opt.code}
                   style={[
@@ -1173,7 +1168,7 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
                       ]}
                       allowFontScaling={false}
                     >
-                      {opt.label}
+                      {opt.name}
                     </Text>
                   </View>
                   {language === opt.code && <Ionicons name="checkmark" size={16} color="#38bdf8" />}

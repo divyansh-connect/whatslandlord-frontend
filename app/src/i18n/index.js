@@ -2,6 +2,7 @@ import { useThemeStore } from '../store/useStore';
 import { en } from './en';
 import { es } from './es';
 
+// German has no file here: t() falls back to English and autoTranslate shows it in German
 const translations = { en, es };
 
 const lookup = (language, key) =>

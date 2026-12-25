@@ -19,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { apiClient } from '../api/client';
 import { useAuthStore, useThemeStore } from '../store/useStore';
 import { useThemeColors } from '../theme';
+import { LANGUAGES } from '../i18n/languages';
 import { CompanySignupModal } from '../components/CompanySignupModal';
 
 export const LoginScreen = () => {
@@ -180,7 +181,7 @@ export const LoginScreen = () => {
               <Text style={styles.brandTitle} allowFontScaling={false}>WhatsLandlord</Text>
               <Text style={styles.subtitle} allowFontScaling={false}>Management & Leasing Portal</Text>
               <View style={styles.languageRow}>
-                {[['en', 'English'], ['es', 'Español']].map(([code, label]) => (
+                {LANGUAGES.map(({ code, label }) => (
                   <TouchableOpacity
                     key={code}
                     style={[styles.languageBtn, language === code && styles.languageBtnActive]}
