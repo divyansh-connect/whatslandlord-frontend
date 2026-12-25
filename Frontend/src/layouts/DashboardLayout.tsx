@@ -38,7 +38,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const { user, logout } = useAuthStore();
   const { theme, toggleTheme } = useThemeStore();
   const { notifications, markAsRead, markAllAsRead, clearAll } = useNotificationStore();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   // --- SUPER ADMIN MENU ITEMS ---
   const superAdminMenuItems: MenuItem[] = [
@@ -69,12 +69,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     //   path: '/platform-users',
     // },
     {
-      title: 'Platform Payments',
+      title: t('nav.platformPayments'),
       icon: <CreditCard className="w-5 h-5" />,
       path: '/platform-payments',
     },
     {
-      title: "WordPress Inquiries",
+      title: t('nav.wordpressInquiries'),
       icon: <MessageSquare className="w-5 h-5" />,
       path: '/superadmin/wordpress-inquiries',
     },
@@ -90,7 +90,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       submenu: [
         { title: t('nav.properties'), path: '/properties' },
         { title: t('nav.units'), path: '/units' },
-        { title: 'Drafts', path: '/properties/drafts' },
+        { title: t('nav.drafts'), path: '/properties/drafts' },
       ],
     },
     {
@@ -105,7 +105,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         { title: t('nav.renewals'), path: '/leasing/renewals' },
         { title: t('nav.moveIn'), path: '/leasing/move-in' },
         { title: t('nav.moveOut'), path: '/leasing/move-out' },
-        { title: 'Inspection Templates', path: '/leasing/inspection-templates' },
+        { title: t('nav.inspectionTemplates'), path: '/leasing/inspection-templates' },
       ],
     },
     {
@@ -114,7 +114,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       path: '/tenants',
       submenu: [
         { title: t('nav.tenantDirectory'), path: '/tenants' },
-        { title: 'Inactive Tenants', path: '/tenants/inactive' },
+        { title: t('nav.inactiveTenants'), path: '/tenants/inactive' },
         { title: t('nav.tenantDocuments'), path: '/tenants/documents' },
       ],
     },
@@ -174,7 +174,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       path: '/communication',
     },
     {
-      title: 'Notifications',
+      title: t('nav.notifications'),
       icon: <Bell className="w-5 h-5" />,
       path: '/notifications',
     },
@@ -195,11 +195,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       submenu: [
         { title: t('nav.companyProfile'), path: '/admin/company-settings' },
         { title: t('nav.unitDeletionSettings'), path: '/admin/unit-deletion' },
-        { title: 'Late Fee Policy', path: '/admin/late-fees' },
+        { title: t('nav.lateFeePolicy'), path: '/admin/late-fees' },
         { title: t('nav.usersAndRoles'), path: '/admin/users' },
         { title: t('nav.rolesAndPermissions'), path: '/admin/roles' },
         { title: t('nav.paymentSettings'), path: '/admin/payment-settings' },
-        { title: 'Subscription & Billing', path: '/admin/billing' },
+        { title: t('nav.subscriptionAndBilling'), path: '/admin/billing' },
         { title: t('nav.integrationsMarketplace'), path: '/admin/integrations' },
         { title: t('nav.connectedApps'), path: '/platform-integrations/connected' },
       ],
@@ -335,7 +335,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   const visibleMenuItems = React.useMemo(
     () => getFilteredMenuItems(),
-    [user?.role, currentUserPerms, isCoManager]
+    [user?.role, currentUserPerms, isCoManager, i18n.language]
   );
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(() => {
@@ -703,7 +703,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               size="icon"
               className="hidden md:flex"
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-              title="Toggle Sidebar"
+              title={t('header.toggleSidebar')}
             >
               <Menu className="w-5 h-5" />
             </Button>

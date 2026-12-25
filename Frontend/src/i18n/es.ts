@@ -1,5 +1,54 @@
 export const es = {
+  newCompanyCode: "Código de Empresa",
+  common: {
+    noResults: "No se encontraron resultados.",
+    search: "Buscar documentos o inquilinos...",
+    allCategories: "Todas las Categorías",
+    actions: "Acciones"
+  },
+  table: {
+    columns: "Columnas",
+    toggleColumns: "Mostrar Columnas",
+    loading: "Cargando datos...",
+    error: "Error",
+    show: "Mostrar",
+    entries: "registros",
+    page: "Página",
+    of: "de",
+    previous: "Anterior",
+    next: "Siguiente"
+  },
+  breadcrumbs: {
+    details: "Detalles"
+  },
+  owners: {
+    phone: "Teléfono"
+  },
+  accessTemplatesPage: {
+    title: "Plantillas de Acceso",
+    desc: "Configure los permisos de su organización con plantillas de acceso predefinidas.",
+    breadcrumb: "Plantillas",
+    staffTitle: "Acceso Estándar del Personal",
+    staffDesc: "Configuración estándar para el personal de recepción. Otorga acceso de solo lectura a inquilinos y propiedades.",
+    modulesEnabled: "Módulos Habilitados",
+    financialTitle: "Acceso Financiero Completo",
+    financialDesc: "Diseñado para contadores externos. Permite acceso completo a contabilidad y pagos.",
+    vendorTitle: "Acceso de Proveedor de Mantenimiento",
+    vendorDesc: "Acceso mínimo. Permite a los técnicos solo ver y actualizar órdenes de trabajo.",
+    moduleEnabled: "Módulo Habilitado"
+  },
   nav: {
+    home: "Inicio",
+    support: "Soporte",
+    rent: "Renta",
+    platformPayments: "Pagos de Plataforma",
+    wordpressInquiries: "Consultas de WordPress",
+    drafts: "Borradores",
+    inspectionTemplates: "Plantillas de Inspección",
+    inactiveTenants: "Inquilinos Inactivos",
+    notifications: "Notificaciones",
+    lateFeePolicy: "Política de Recargos por Mora",
+    subscriptionAndBilling: "Suscripción y Facturación",
     dashboard: "Panel",
     companies: "Empresas",
     subscriptions: "Suscripciones",
@@ -36,7 +85,7 @@ export const es = {
     workOrders: "Órdenes de Trabajo",
     violationsAndCode: "Violaciones y Código",
     inspections: "Inspecciones",
-    vendors: "Proveedores",
+    vendors: "Personal de Mantenimiento",
     reports: "Reportes",
     communication: "Comunicación",
     aiAssistant: "Asistente IA",
@@ -61,6 +110,12 @@ export const es = {
     restoreBin: "Papelera de Restauración"
   },
   header: {
+    selectLanguage: "Seleccionar Idioma",
+    toggleSidebar: "Mostrar u ocultar menú",
+    staffPortal: "Portal del Personal",
+    portalRestricted: "Portal Restringido",
+    ownerMaintenanceBanner: "⚠️ MODO DE MANTENIMIENTO ACTIVO — El portal de propietarios está en mantenimiento programado. El acceso a los reportes financieros y a las funciones del portal está restringido.",
+    tenantMaintenanceBanner: "⚠️ MODO DE MANTENIMIENTO ACTIVO — El portal de inquilinos está en mantenimiento programado. El acceso a las transacciones financieras y a las funciones del portal está restringido.",
     home: "Inicio",
     logout: "Cerrar sesión",
     notifications: "Notificaciones",
@@ -163,6 +218,8 @@ export const es = {
     },
     signOut: "Cerrar sesión",
     dashboard: {
+      monthlyRent: "Renta Mensual",
+      contractedMonthlyRent: "Renta Mensual Contratada",
       title: "Panel del Residente",
       desc: "Verifica saldos de renta mensual, hitos de vencimiento de contrato, llegadas de paquetes y despachos de mantenimiento.",
       payRent: "Pagar Renta",
@@ -710,6 +767,7 @@ export const es = {
       actions: "Acciones"
     },
     actions: {
+      edit: "Editar",
       view: "Ver Detalles",
       duplicate: "Duplicar",
       delete: "Eliminar"
@@ -1075,6 +1133,7 @@ export const es = {
     status: "Estado"
   },
   staffMaintenance: {
+    resolutionNotes: "Notas de Resolución",
     workHistory: "Historial de Trabajo",
     myWorkOrders: "Mis Órdenes de Trabajo",
     workHistoryDesc: "Rastree trabajos completados o rechazados, costos reales de reparación y detalles de resolución.",
@@ -1570,6 +1629,7 @@ export const es = {
     invoicesDesc: "Supervise facturas en todo el sistema, recibos de empresas clientes y asignaciones de impuestos.",
     invoicesBreadcrumb: "Facturas",
     invoicesTable: {
+      transactionId: "ID de Transacción",
       invoiceId: "ID de Factura",
       company: "Empresa",
       planItem: "Artículo del Plan",

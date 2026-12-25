@@ -331,9 +331,9 @@ export const OwnerLayout: React.FC<OwnerLayoutProps> = ({
           <div className="bg-rose-600 text-white px-6 py-3 shadow-lg flex items-center justify-between text-xs font-extrabold shrink-0 z-20 animate-in slide-in-from-top duration-300">
             <div className="flex items-center space-x-2.5">
               <ShieldAlert className="w-5 h-5 text-white animate-bounce shrink-0" />
-              <span>⚠️ SYSTEM MAINTENANCE MODE ACTIVE — Owner portal is currently under scheduled system maintenance. Access to financial reports & portal features is restricted.</span>
+              <span>{t('header.ownerMaintenanceBanner')}</span>
             </div>
-            <span className="bg-white/20 px-3 py-1 rounded-full text-[10px] uppercase font-black tracking-widest shrink-0 ml-4 border border-white/20">Portal Restricted</span>
+            <span className="bg-white/20 px-3 py-1 rounded-full text-[10px] uppercase font-black tracking-widest shrink-0 ml-4 border border-white/20">{t('header.portalRestricted')}</span>
           </div>
         )}
 

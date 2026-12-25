@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { apiClient } from '../api/client';
+import { applyLanguage, type AppLanguage } from '../i18n/config';
 
 // --- Theme Store ---
 interface ThemeState {
@@ -72,6 +73,7 @@ interface User {
   maxProperties?: number;
   maxUnits?: number;
   avatarUrl?: string;
+  language?: string | null; // Last language known to be saved on the account
   token?: string;
   refreshToken?: string;
 }
@@ -81,6 +83,7 @@ interface AuthState {
   isAuthenticated: boolean;
   login: (email: string, password?: string) => Promise<boolean>;
   updateUser: (updatedData: Partial<User>) => void;
+  setLanguage: (language: AppLanguage) => Promise<void>;
   logout: () => void;
   refreshAccessToken: () => Promise<boolean>;
   syncSessionStatus: () => Promise<void>;
@@ -159,9 +162,13 @@ export const useAuthStore = create<AuthState>((set) => ({
       planEndsAt: apiUser.planEndsAt,
       maxProperties: apiUser.maxProperties,
       maxUnits: apiUser.maxUnits,
+      language: apiUser.language,
       token: token,
       refreshToken: refreshToken,
     };
+
+    // null = no choice saved yet -> English; undefined = server could not tell -> keep browser language
+    if (apiUser.language !== undefined) applyLanguage(apiUser.language);
 
     persistStoredUser(loggedInUser);
     set({ user: loggedInUser, isAuthenticated: true });
@@ -173,6 +180,19 @@ export const useAuthStore = create<AuthState>((set) => ({
     persistStoredUser(newUser);
     return { user: newUser };
   }),
+  setLanguage: async (language) => {
+    applyLanguage(language);
+    const userId = useAuthStore.getState().user?.id;
+    if (!userId) return;
+    try {
+      await apiClient.put('/auth/language', { language });
+      if (useAuthStore.getState().user?.id === userId) {
+        useAuthStore.getState().updateUser({ language });
+      }
+    } catch (e) {
+      console.error('Could not save language to the account', e);
+    }
+  },
   logout: () => {
     persistStoredUser(null);
     set({ user: null, isAuthenticated: false });
@@ -223,10 +243,17 @@ export const useAuthStore = create<AuthState>((set) => ({
         return;
       }
 
+      // Follow a change made on another device; ignore it if the server value is the one we already know
+      const knownUser = useAuthStore.getState().user;
+      if (knownUser && statusData.language && statusData.language !== knownUser.language) {
+        applyLanguage(statusData.language);
+      }
+
       set((state) => {
         if (!state.user) return state;
         const newUser: User = {
           ...state.user,
+          language: statusData.language ?? state.user.language,
           planName: statusData.planName ?? state.user.planName,
           planType: statusData.planType ?? state.user.planType,
           maxProperties: statusData.maxProperties ?? state.user.maxProperties,

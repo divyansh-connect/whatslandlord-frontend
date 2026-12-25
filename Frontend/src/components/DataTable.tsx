@@ -33,7 +33,7 @@ export function DataTable<TData, TValue>({
   onRowClick,
 }: DataTableProps<TData, TValue>) {
   const { t } = useTranslation();
-  const defaultEmptyMsg = emptyStateMessage || t('common.noResults', 'No se encontraron resultados.');
+  const defaultEmptyMsg = emptyStateMessage || t('common.noResults', 'No results found.');
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnVisibility, setColumnVisibility] = useState({});
   const [showVisibilityMenu, setShowVisibilityMenu] = useState(false);
@@ -64,13 +64,13 @@ export function DataTable<TData, TValue>({
           className="text-xs font-semibold flex items-center gap-1"
         >
           <EyeOff className="w-3.5 h-3.5" />
-          Columns
+          {t('table.columns')}
         </Button>
 
         {showVisibilityMenu && (
           <div className="absolute right-0 top-10 z-20 w-48 rounded-lg border border-border bg-card p-3 shadow-lg animate-fade-in text-foreground">
             <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">
-              Toggle Columns
+              {t('table.toggleColumns')}
             </p>
             <div className="space-y-1.5 max-h-48 overflow-y-auto">
               {table
@@ -87,7 +87,7 @@ export function DataTable<TData, TValue>({
                       onChange={(e) => column.toggleVisibility(e.target.checked)}
                       className="rounded border-border text-primary focus:ring-primary h-3.5 w-3.5"
                     />
-                    <span className="capitalize">{column.id}</span>
+                    <span className="capitalize">{typeof column.columnDef.header === 'string' ? column.columnDef.header : column.id}</span>
                   </label>
                 ))}
             </div>
@@ -148,7 +148,7 @@ export function DataTable<TData, TValue>({
                   <td colSpan={columns.length} className="p-8 text-center text-muted-foreground">
                     <div className="flex flex-col items-center justify-center space-y-2">
                       <Loader2 className="w-8 h-8 text-primary animate-spin" />
-                      <span className="text-sm font-medium">Loading data...</span>
+                      <span className="text-sm font-medium">{t('table.loading')}</span>
                     </div>
                   </td>
                 </tr>
@@ -158,7 +158,7 @@ export function DataTable<TData, TValue>({
                     colSpan={columns.length}
                     className="p-8 text-center text-rose-500 font-semibold bg-rose-500/5"
                   >
-                    Error: {error}
+                    {t('table.error')}: {error}
                   </td>
                 </tr>
               ) : table.getRowModel().rows.length === 0 ? (
@@ -194,7 +194,7 @@ export function DataTable<TData, TValue>({
       {!loading && !error && data.length > 0 && (
         <div className="flex flex-col space-y-3 sm:flex-row sm:items-center sm:justify-between sm:space-y-0 text-xs sm:text-sm">
           <div className="flex items-center space-x-2 text-muted-foreground">
-            <span>Show</span>
+            <span>{t('table.show')}</span>
             <div className="w-16">
               <Select
                 value={table.getState().pagination.pageSize}
@@ -208,12 +208,12 @@ export function DataTable<TData, TValue>({
                 ))}
               </Select>
             </div>
-            <span>entries</span>
+            <span>{t('table.entries')}</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 sm:gap-4 justify-between sm:justify-end">
             <span className="text-muted-foreground">
-              Page <strong className="text-foreground">{table.getState().pagination.pageIndex + 1}</strong> of{' '}
+              {t('table.page')} <strong className="text-foreground">{table.getState().pagination.pageIndex + 1}</strong> {t('table.of')}{' '}
               <strong className="text-foreground">{table.getPageCount()}</strong>
             </span>
 
@@ -225,7 +225,7 @@ export function DataTable<TData, TValue>({
                 disabled={!table.getCanPreviousPage()}
                 className="h-8 px-2.5 font-semibold text-xs"
               >
-                Previous
+                {t('table.previous')}
               </Button>
               <Button
                 variant="outline"
@@ -234,7 +234,7 @@ export function DataTable<TData, TValue>({
                 disabled={!table.getCanNextPage()}
                 className="h-8 px-2.5 font-semibold text-xs"
               >
-                Next
+                {t('table.next')}
               </Button>
             </div>
           </div>

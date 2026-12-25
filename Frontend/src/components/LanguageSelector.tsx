@@ -2,11 +2,13 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Languages, ChevronDown, Check } from 'lucide-react';
 import { Button } from './ui/Button';
 import { useTranslation } from 'react-i18next';
+import { useAuthStore } from '../store/useStore';
 
 export const LanguageSelector: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const setLanguage = useAuthStore((state) => state.setLanguage);
 
   const currentLang = i18n.language?.startsWith('es') ? 'es' : 'en';
 
@@ -28,8 +30,7 @@ export const LanguageSelector: React.FC = () => {
       return;
     }
     
-    localStorage.setItem('app_language', lang);
-    i18n.changeLanguage(lang);
+    void setLanguage(lang);
     setIsOpen(false);
   };
 
@@ -52,7 +53,7 @@ export const LanguageSelector: React.FC = () => {
       {isOpen && (
         <div className="absolute right-0 mt-2 w-40 rounded-xl border border-border bg-card p-1.5 shadow-2xl animate-in fade-in slide-in-from-top-2 duration-150 z-50 text-foreground">
           <div className="px-2.5 py-1.5 border-b border-border/60 mb-1 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
-            Select Language
+            {t('header.selectLanguage')}
           </div>
           <button
             onClick={() => changeLanguage('en')}

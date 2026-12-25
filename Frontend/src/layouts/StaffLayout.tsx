@@ -144,7 +144,7 @@ export const StaffLayout: React.FC<StaffLayoutProps> = ({
           />
           <div className="relative flex flex-col w-full max-w-xs bg-card text-card-foreground p-5 border-r animate-in slide-in-from-left duration-200">
             <div className="flex items-center justify-between pb-5 border-b mb-5">
-              <span className="font-black text-lg text-primary">Staff Portal</span>
+              <span className="font-black text-lg text-primary">{t('header.staffPortal')}</span>
               <Button variant="ghost" size="icon" onClick={() => setIsMobileOpen(false)}>
                 <X className="w-5 h-5" />
               </Button>

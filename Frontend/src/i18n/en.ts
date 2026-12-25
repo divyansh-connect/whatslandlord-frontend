@@ -1,5 +1,54 @@
 export const en = {
+  newCompanyCode: "Company Code",
+  common: {
+    noResults: "No results found.",
+    search: "Search documents or tenants...",
+    allCategories: "All Categories",
+    actions: "Actions"
+  },
+  table: {
+    columns: "Columns",
+    toggleColumns: "Toggle Columns",
+    loading: "Loading data...",
+    error: "Error",
+    show: "Show",
+    entries: "entries",
+    page: "Page",
+    of: "of",
+    previous: "Previous",
+    next: "Next"
+  },
+  breadcrumbs: {
+    details: "Details"
+  },
+  owners: {
+    phone: "Phone"
+  },
+  accessTemplatesPage: {
+    title: "Access Templates",
+    desc: "Bootstrap your organizational permissions with pre-configured access templates.",
+    breadcrumb: "Templates",
+    staffTitle: "Standard Staff Access",
+    staffDesc: "Standard settings for front desk staff. Grants view-only rights to tenants and properties.",
+    modulesEnabled: "Modules Enabled",
+    financialTitle: "Full Financial Access",
+    financialDesc: "Tailored for external accountants. Enables comprehensive access to accounting and payments.",
+    vendorTitle: "Maintenance Vendor Access",
+    vendorDesc: "Minimal access scope. Grants technicians rights to view and update work orders only.",
+    moduleEnabled: "Module Enabled"
+  },
   nav: {
+    home: "Home",
+    support: "Support",
+    rent: "Rent",
+    platformPayments: "Platform Payments",
+    wordpressInquiries: "WordPress Inquiries",
+    drafts: "Drafts",
+    inspectionTemplates: "Inspection Templates",
+    inactiveTenants: "Inactive Tenants",
+    notifications: "Notifications",
+    lateFeePolicy: "Late Fee Policy",
+    subscriptionAndBilling: "Subscription & Billing",
     dashboard: "Dashboard",
     companies: "Companies",
     subscriptions: "Subscriptions",
@@ -61,6 +110,12 @@ export const en = {
     restoreBin: "Restore Bin"
   },
   header: {
+    selectLanguage: "Select Language",
+    toggleSidebar: "Toggle Sidebar",
+    staffPortal: "Staff Portal",
+    portalRestricted: "Portal Restricted",
+    ownerMaintenanceBanner: "⚠️ SYSTEM MAINTENANCE MODE ACTIVE — Owner portal is currently under scheduled system maintenance. Access to financial reports & portal features is restricted.",
+    tenantMaintenanceBanner: "⚠️ SYSTEM MAINTENANCE MODE ACTIVE — Tenant portal is currently under scheduled system maintenance. Access to financial transactions & portal features is restricted.",
     home: "Home",
     logout: "Log Out",
     notifications: "Notifications",
@@ -163,6 +218,8 @@ export const en = {
     },
     signOut: "Sign Out",
     dashboard: {
+      monthlyRent: "Monthly Rent",
+      contractedMonthlyRent: "Contracted Monthly Rent",
       title: "Resident Dashboard",
       desc: "Verify monthly rent balances, lease expiration milestones, packages arrivals, and maintenance dispatches.",
       payRent: "Pay Rent",
@@ -710,6 +767,7 @@ export const en = {
       actions: "Actions"
     },
     actions: {
+      edit: "Edit",
       view: "View Details",
       duplicate: "Duplicate",
       delete: "Delete"
@@ -1075,6 +1133,7 @@ export const en = {
     status: "Status"
   },
   staffMaintenance: {
+    resolutionNotes: "Resolution Notes",
     workHistory: "Work History",
     myWorkOrders: "My Work Orders",
     workHistoryDesc: "Track completed or rejected jobs, actual repair costs, and resolution details.",
@@ -1570,6 +1629,7 @@ export const en = {
     invoicesDesc: "Monitor system-wide invoices, client company receipts, and tax allocations.",
     invoicesBreadcrumb: "Invoices",
     invoicesTable: {
+      transactionId: "Transaction ID",
       invoiceId: "Invoice ID",
       company: "Company",
       planItem: "Plan Item",
