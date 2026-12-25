@@ -1,4 +1,4 @@
-export type GuideLanguage = 'en' | 'es';
+export type GuideLanguage = 'en' | 'es' | 'de';
 
 export interface GuideStep {
   stepNumber: number;
@@ -11,14 +11,17 @@ export interface PageGuide {
   title: {
     en: string;
     es: string;
+    de: string;
   };
   subtitle: {
     en: string;
     es: string;
+    de: string;
   };
   steps: {
     en: GuideStep[];
     es: GuideStep[];
+    de: GuideStep[];
   };
 }
 

@@ -18,7 +18,7 @@ const payFormSchema = zod.object({
   amount: zod.number().positive('Amount must be positive'),
   dueDate: zod.string().min(1, 'Due Date is required'),
   paidDate: zod.string().min(1, 'Payment Date is required'),
-  paymentMethod: zod.enum(['ACH', 'CreditCard', 'DebitCard', 'BankTransfer', 'WireTransfer', 'Cash', 'Check', 'MoneyOrder', 'Zelle']),
+  paymentMethod: zod.enum(['ACH', 'CreditCard', 'DebitCard', 'BankTransfer', 'WireTransfer', 'Cash', 'Check', 'MoneyOrder', 'Zelle', 'CashApp']),
   referenceNumber: zod.string().optional(),
   
   allocRent: zod.number().min(0),
@@ -233,10 +233,10 @@ export const NewPaymentPage: React.FC = () => {
         companyPhone: data.company?.phone || '+1 (800) 555-0199',
         amount: data.amount,
         paidDate: data.paidDate,
-        paymentMethod: data.paymentMethod,
+        paymentMethod: data.paymentMethod === 'CashApp' ? 'Cash App' : data.paymentMethod,
       });
   // If Cash, Zelle, or other manual method is selected, wait for manager interactions. Otherwise do regular redirect.
-      const isManualMethod = ['Cash', 'Zelle', 'WireTransfer', 'Check', 'MoneyOrder', 'BankTransfer'].includes(data.paymentMethod);
+      const isManualMethod = ['Cash', 'Zelle', 'CashApp', 'WireTransfer', 'Check', 'MoneyOrder', 'BankTransfer'].includes(data.paymentMethod);
       if (isManualMethod) {
         setShowReceiptModal(true);
         if (sendEmailToggle) {
@@ -447,7 +447,7 @@ export const NewPaymentPage: React.FC = () => {
 
       {success && (
         <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 p-4 rounded-xl text-sm font-semibold mb-6">
-          Payment logged successfully! {['Cash', 'Zelle', 'WireTransfer', 'Check', 'MoneyOrder', 'BankTransfer'].includes(paymentMethod) ? 'Receipt generated.' : 'Redirecting...'}
+          Payment logged successfully! {['Cash', 'Zelle', 'CashApp', 'WireTransfer', 'Check', 'MoneyOrder', 'BankTransfer'].includes(paymentMethod) ? 'Receipt generated.' : 'Redirecting...'}
         </div>
       )}
 
@@ -657,11 +657,12 @@ export const NewPaymentPage: React.FC = () => {
                 <option value="Cash">Cash</option>
                 <option value="MoneyOrder">Money Order</option>
                 <option value="Zelle">Zelle</option>
+                <option value="CashApp">Cash App</option>
               </Select>
             </div>
 
             {/* Offline Payment Flow Options */}
-            {['Cash', 'Zelle', 'WireTransfer', 'Check', 'MoneyOrder', 'BankTransfer'].includes(paymentMethod) && (
+            {['Cash', 'Zelle', 'CashApp', 'WireTransfer', 'Check', 'MoneyOrder', 'BankTransfer'].includes(paymentMethod) && (
               <div className="col-span-2 flex items-center space-x-2.5 bg-emerald-500/5 border border-emerald-500/20 p-3.5 rounded-2xl animate-in fade-in duration-200">
                 <input 
                   type="checkbox" 

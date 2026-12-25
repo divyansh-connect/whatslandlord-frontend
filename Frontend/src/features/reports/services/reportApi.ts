@@ -1086,6 +1086,8 @@ const buildPaymentHistoryFallback = async (params: any = {}): Promise<ReportResp
     const displayMethod =
       pMethodRaw === 'Offline_Partial'
         ? 'Offline (Partial)'
+        : pMethodRaw === 'CashApp'
+        ? 'Cash App'
         : pMethodRaw;
 
     const rawDate = p.paidDate || p.date || p.dueDate || p.createdAt;

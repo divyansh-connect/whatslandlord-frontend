@@ -28,6 +28,7 @@ export const SystemPreferencesPage: React.FC = () => {
             <Select defaultValue="en">
               <option value="en">English (US)</option>
               <option value="es">Español (ES)</option>
+              <option value="de">Deutsch (DE)</option>
               <option value="fr">Français (FR)</option>
             </Select>
           </div>

@@ -3,6 +3,7 @@ import { initReactI18next } from 'react-i18next';
 import { en } from './en';
 import { es } from './es';
 import { setAutoTranslateLanguage, translateText } from './autoTranslate';
+import { toAppLanguage } from './languages';
 
 // Registered before react-i18next so text is already switched when components re-render
 i18n.on('initialized', () => setAutoTranslateLanguage(i18n.language));
@@ -13,11 +14,11 @@ if (typeof window !== 'undefined') {
   window.confirm = (message) => nativeConfirm(translateText(String(message ?? '')));
 }
 
-export type AppLanguage = 'en' | 'es';
+export type { AppLanguage } from './languages';
 
-const savedLanguage = localStorage.getItem('app_language') || 'en';
-const defaultLanguage = ['en', 'es'].includes(savedLanguage) ? savedLanguage : 'en';
+const defaultLanguage = toAppLanguage(localStorage.getItem('app_language'));
 
+// German has no resource file: t() falls back to English and autoTranslate shows it in German
 i18n
   .use(initReactI18next)
   .init({
@@ -34,7 +35,7 @@ i18n
 
 /** Switches the UI language and remembers it in this browser. Unknown values fall back to English. */
 export const applyLanguage = (language?: string | null) => {
-  const next: AppLanguage = language === 'es' ? 'es' : 'en';
+  const next = toAppLanguage(language);
   localStorage.setItem('app_language', next);
   if (i18n.language !== next) i18n.changeLanguage(next);
 };

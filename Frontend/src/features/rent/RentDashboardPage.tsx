@@ -109,7 +109,7 @@ export const RentDashboardPage: React.FC = () => {
   // Real Payment Channels Distribution
   const methodCounts: Record<string, number> = {};
   clearedPayments.forEach((p: any) => {
-    const m = p.paymentMethod || 'ACH/Direct';
+    const m = p.paymentMethod === 'CashApp' ? 'Cash App' : p.paymentMethod || 'ACH/Direct';
     methodCounts[m] = (methodCounts[m] || 0) + 1;
   });
 
@@ -264,7 +264,7 @@ export const RentDashboardPage: React.FC = () => {
                   <div>
                     <p className="font-bold">{pay.tenantName || 'Resident'}</p>
                     <p className="text-[10px] text-muted-foreground font-semibold">
-                      {pay.propertyName ? `${pay.propertyName} • ` : ''}{pay.unitNumber ? `Unit ${pay.unitNumber} • ` : ''}{pay.paymentMethod || 'ACH'}
+                      {pay.propertyName ? `${pay.propertyName} • ` : ''}{pay.unitNumber ? `Unit ${pay.unitNumber} • ` : ''}{pay.paymentMethod === 'CashApp' ? 'Cash App' : pay.paymentMethod || 'ACH'}
                     </p>
                   </div>
                   <div className="text-right">

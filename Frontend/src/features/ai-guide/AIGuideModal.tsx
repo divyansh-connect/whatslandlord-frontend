@@ -6,6 +6,8 @@ import {
 } from 'lucide-react';
 import { MASTER_GUIDES } from './aiGuideData';
 import { GuideLanguage } from './types';
+import { useTranslation } from 'react-i18next';
+import { LANGUAGES, toAppLanguage } from '../../i18n/languages';
 
 interface AIGuideModalProps {
   isOpen: boolean;
@@ -18,7 +20,9 @@ export const AIGuideModal: React.FC<AIGuideModalProps> = ({
   onClose,
   pageKey,
 }) => {
-  const [lang, setLang] = useState<GuideLanguage>('en');
+  const { i18n } = useTranslation();
+  const [pickedLang, setLang] = useState<GuideLanguage | null>(null);
+  const lang = pickedLang ?? toAppLanguage(i18n.language); // starts in the user's language
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -131,6 +135,10 @@ export const AIGuideModal: React.FC<AIGuideModalProps> = ({
         body: JSON.stringify({
           pageKey,
           lang,
+          // The server only has the English and Spanish guide texts
+          ...(lang === 'de' && {
+            text: `${title}. ${subtitle} ${steps.map((s) => `Schritt ${s.stepNumber}: ${s.title}. ${s.description}`).join(' ')}`,
+          }),
           voice: 'nova',
         }),
       });
@@ -205,11 +213,11 @@ export const AIGuideModal: React.FC<AIGuideModalProps> = ({
       .join(' ');
 
     const utterance = new SpeechSynthesisUtterance(fullScript);
-    utterance.lang = lang === 'es' ? 'es-ES' : 'en-US';
+    utterance.lang = { en: 'en-US', es: 'es-ES', de: 'de-DE' }[lang];
     utterance.rate = playbackSpeed;
 
     const voices = window.speechSynthesis.getVoices();
-    const match = voices.find((v) => v.lang.startsWith(lang === 'es' ? 'es' : 'en'));
+    const match = voices.find((v) => v.lang.startsWith(lang));
     if (match) utterance.voice = match;
 
     const approxDuration = fullScript.split(' ').length / (2.5 * playbackSpeed);
@@ -331,30 +339,21 @@ export const AIGuideModal: React.FC<AIGuideModalProps> = ({
               
               {/* Premium Segmented Glass Language Switcher */}
               <div className="flex items-center bg-muted/80 dark:bg-slate-800/80 p-0.5 rounded-xl border border-border/80 shadow-inner">
-                <button
-                  type="button"
-                  onClick={() => setLang('en')}
-                  className={`px-3 py-1.5 text-xs font-black rounded-lg transition-all flex items-center space-x-1 ${
-                    lang === 'en'
-                      ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25 scale-[1.02]'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-                  }`}
-                >
-                  <span>🇬🇧</span>
-                  <span>EN</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLang('es')}
-                  className={`px-3 py-1.5 text-xs font-black rounded-lg transition-all flex items-center space-x-1 ${
-                    lang === 'es'
-                      ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25 scale-[1.02]'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-                  }`}
-                >
-                  <span>🇪🇸</span>
-                  <span>ES</span>
-                </button>
+                {LANGUAGES.map(({ code, flag }) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => setLang(code)}
+                    className={`px-3 py-1.5 text-xs font-black rounded-lg transition-all flex items-center space-x-1 ${
+                      lang === code
+                        ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25 scale-[1.02]'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
+                    }`}
+                  >
+                    <span>{flag}</span>
+                    <span translate="no">{code.toUpperCase()}</span>
+                  </button>
+                ))}
               </div>
 
               {/* Close Button */}
@@ -402,8 +401,8 @@ export const AIGuideModal: React.FC<AIGuideModalProps> = ({
                   <div className="flex items-center space-x-2">
                     <span className="text-xs font-black text-foreground tracking-tight">
                       {isPlaying 
-                        ? (lang === 'es' ? 'Reproduciendo audio...' : 'Speaking guide...') 
-                        : (lang === 'es' ? 'Escuchar Guía con Voz AI' : 'Listen with AI Voice')}
+                        ? { en: 'Speaking guide...', es: 'Reproduciendo audio...', de: 'Anleitung wird vorgelesen...' }[lang] 
+                        : { en: 'Listen with AI Voice', es: 'Escuchar Guía con Voz AI', de: 'Mit KI-Stimme anhören' }[lang]}
                     </span>
                     <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-indigo-500/15 text-indigo-400 font-extrabold border border-indigo-500/30">
                       Nova AI
@@ -548,7 +547,7 @@ export const AIGuideModal: React.FC<AIGuideModalProps> = ({
         <div className="px-5 sm:px-6 py-3.5 bg-card/90 dark:bg-slate-900/90 border-t border-border/70 shrink-0 flex items-center justify-between text-xs text-muted-foreground">
           <div className="flex items-center space-x-2 font-medium">
             <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-            <span className="truncate">{lang === 'es' ? 'Pasos oficiales de WhatsLandlord' : 'Verified WhatsLandlord steps'}</span>
+            <span className="truncate">{{ en: 'Verified WhatsLandlord steps', es: 'Pasos oficiales de WhatsLandlord', de: 'Geprüfte WhatsLandlord-Schritte' }[lang]}</span>
           </div>
 
           <button
@@ -556,7 +555,7 @@ export const AIGuideModal: React.FC<AIGuideModalProps> = ({
             onClick={onClose}
             className="px-5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-black text-xs hover:opacity-95 shadow-md shadow-indigo-500/25 active:scale-95 transition-all"
           >
-            {lang === 'es' ? 'Entendido, Cerrar' : 'Got it, Close'}
+            {{ en: 'Got it, Close', es: 'Entendido, Cerrar', de: 'Verstanden, schließen' }[lang]}
           </button>
         </div>
 

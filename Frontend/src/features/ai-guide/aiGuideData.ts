@@ -6,10 +6,12 @@ export const MASTER_GUIDES: Record<string, PageGuide> = {
     title: {
       en: 'How to Add a New Property',
       es: 'Cómo Registrar una Nueva Propiedad',
+      de: 'So fügen Sie eine neue Immobilie hinzu',
     },
     subtitle: {
       en: 'Follow these 4 simple steps to register a property asset in your ledger.',
       es: 'Siga estos 4 sencillos pasos para registrar una propiedad en su sistema de gestión.',
+      de: 'Folgen Sie diesen 4 einfachen Schritten, um eine Immobilie in Ihrem System zu registrieren.',
     },
     steps: {
       en: [
@@ -56,6 +58,28 @@ export const MASTER_GUIDES: Record<string, PageGuide> = {
           description: 'Mantenga la pasarela de pagos predeterminada o configure una personalizada. Opcionalmente añada fotos y documentos, y haga clic en "Crear Propiedad".',
         },
       ],
+      de: [
+        {
+          stepNumber: 1,
+          title: 'Grunddaten und Immobilientyp',
+          description: 'Geben Sie den Namen der Immobilie ein, wählen Sie den Typ (z. B. Wohnung oder Gewerbe) und setzen Sie den Status auf Aktiv.',
+        },
+        {
+          stepNumber: 2,
+          title: 'Adresse und Einheiten',
+          description: 'Geben Sie Straße, Stadt, Bundesstaat, Land und Postleitzahl vollständig ein. Legen Sie dann die Anzahl der Etagen und Einheiten im Gebäude fest.',
+        },
+        {
+          stepNumber: 3,
+          title: 'Eigentümer und Eigentumsanteil zuweisen',
+          description: 'Wählen Sie den Immobilieneigentümer aus der Liste aus oder klicken Sie auf "+ Eigentümer hinzufügen". Geben Sie den Eigentumsanteil ein (meist 100%).',
+        },
+        {
+          stepNumber: 4,
+          title: 'Zahlungen einrichten und speichern',
+          description: 'Behalten Sie die Standard-Zahlungseinstellungen der Firma bei oder konfigurieren Sie ein eigenes Gateway. Fügen Sie bei Bedarf Fotos und die Bewertung hinzu und klicken Sie auf "Immobilie erstellen".',
+        },
+      ],
     },
   },
   'properties-list': {
@@ -63,10 +87,12 @@ export const MASTER_GUIDES: Record<string, PageGuide> = {
     title: {
       en: 'How to Manage Properties & Portfolio',
       es: 'Cómo Gestionar Propiedades y Portafolio',
+      de: 'So verwalten Sie Immobilien und Portfolio',
     },
     subtitle: {
       en: 'Learn how to oversee assets, filter properties, and run exports.',
       es: 'Aprenda a supervisar activos, filtrar propiedades y realizar exportaciones.',
+      de: 'Erfahren Sie, wie Sie Immobilien überwachen, filtern und exportieren.',
     },
     steps: {
       en: [
@@ -101,6 +127,23 @@ export const MASTER_GUIDES: Record<string, PageGuide> = {
           stepNumber: 3,
           title: 'Revisar Finanzas y Acciones',
           description: 'Supervise tasas de ocupación, unidades y rentas mensuales. Use los botones de acción para ver, editar o eliminar.',
+        },
+      ],
+      de: [
+        {
+          stepNumber: 1,
+          title: 'Immobilien erstellen oder importieren',
+          description: 'Klicken Sie oben rechts auf "+ Immobilie hinzufügen", um eine einzelne Immobilie anzulegen, oder nutzen Sie "Excel importieren", um mehrere auf einmal hochzuladen.',
+        },
+        {
+          stepNumber: 2,
+          title: 'Filtern und suchen',
+          description: 'Finden Sie Immobilien schnell über die Suchleiste oder filtern Sie nach Typ, Status oder Eigentümer.',
+        },
+        {
+          stepNumber: 3,
+          title: 'Finanzen und Aktionen prüfen',
+          description: 'Sehen Sie Belegungsquote, Anzahl der Einheiten und Monatsumsatz in Echtzeit. Mit den Schaltflächen rechts können Sie Einträge ansehen, bearbeiten oder löschen.',
         },
       ],
     },

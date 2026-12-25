@@ -150,7 +150,7 @@ export const PaymentMethodBadge: React.FC<{ method: string }> = ({ method }) => 
         : "bg-secondary/60 text-foreground border-border"
     )}>
       {isOffline ? <Wallet className="w-3.5 h-3.5 text-amber-500" /> : <CreditCard className="w-3.5 h-3.5 text-primary" />}
-      {method}
+      {method === 'CashApp' ? 'Cash App' : method}
     </span>
   );
 };

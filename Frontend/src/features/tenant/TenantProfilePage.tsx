@@ -304,7 +304,7 @@ export const TenantProfilePage: React.FC = () => {
               <Input
                 value={preferredLanguage}
                 onChange={(e) => setPreferredLanguage(e.target.value)}
-                placeholder="English (US) or Español (ES)"
+                placeholder="English (US), Español (ES) or Deutsch (DE)"
               />
             ) : (
               <div className="flex items-center gap-2.5 p-2.5 rounded-lg bg-secondary/15 border border-border/40 text-foreground font-medium">

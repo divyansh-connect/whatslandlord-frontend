@@ -88,7 +88,7 @@ export const TenantPaymentsPage: React.FC = () => {
       list.push({
         date: pay.paidDate ? pay.paidDate.split('T')[0] : pay.dueDate ? pay.dueDate.split('T')[0] : '',
         type: 'Payment',
-        desc: `Rent Payment - ${pay.paymentMethod || 'Online'}`,
+        desc: `Rent Payment - ${pay.paymentMethod === 'CashApp' ? 'Cash App' : pay.paymentMethod || 'Online'}`,
         ref: `PAY-${pay.id.substring(0, 8).toUpperCase()}`,
         invoiceAmt: 0,
         paymentAmt: pay.amount,

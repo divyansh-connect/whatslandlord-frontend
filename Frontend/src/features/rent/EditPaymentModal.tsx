@@ -129,6 +129,7 @@ export const EditPaymentModal: React.FC<EditPaymentModalProps> = ({ payment, ope
               <option value="Check">Check</option>
               <option value="MoneyOrder">Money Order</option>
               <option value="Zelle">Zelle</option>
+              <option value="CashApp">Cash App</option>
             </Select>
           </div>
 

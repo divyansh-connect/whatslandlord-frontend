@@ -93,7 +93,7 @@ export const PaymentDetailsPage: React.FC = () => {
             unitNumber={payment.unitNumber}
             amount={payment.amount}
             date={payment.paidDate || payment.dueDate}
-            method={payment.paymentMethod}
+            method={payment.paymentMethod === 'CashApp' ? 'Cash App' : payment.paymentMethod}
             refNumber={payment.referenceNumber}
             createdBy={payment.createdBy}
             companyName={profile?.company || (payment as any).company?.name || 'Management Co.'}
@@ -117,7 +117,7 @@ export const PaymentDetailsPage: React.FC = () => {
               </div>
               <div>
                 <p className="text-muted-foreground">Payment Method</p>
-                <p className="text-foreground mt-0.5">{payment.paymentMethod}</p>
+                <p className="text-foreground mt-0.5">{payment.paymentMethod === 'CashApp' ? 'Cash App' : payment.paymentMethod}</p>
               </div>
               <div>
                 <p className="text-muted-foreground">Reference ID</p>
