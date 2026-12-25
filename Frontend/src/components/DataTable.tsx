@@ -6,6 +6,7 @@ import {
   getSortedRowModel,
   getPaginationRowModel,
   getFilteredRowModel,
+  Cell,
   ColumnDef,
   SortingState,
   flexRender,
@@ -14,6 +15,17 @@ import { ChevronDown, ChevronUp, ChevronsUpDown, EyeOff, Loader2 } from 'lucide-
 import { Button } from './ui/Button';
 import { Select } from './ui/Select';
 import { clsx } from 'clsx';
+import { translateText } from '../i18n/autoTranslate';
+
+// Cells that return plain text (statuses, types...) are shown in the user's language; the row data is untouched
+const CellContent = ({ cell }: { cell: Cell<any, any> }) => {
+  const render = cell.column.columnDef.cell;
+  if (typeof render !== 'function' || render.prototype?.isReactComponent) {
+    return <>{flexRender(render, cell.getContext())}</>;
+  }
+  const content = render(cell.getContext());
+  return typeof content === 'string' ? translateText(content) : content;
+};
 
 interface DataTableProps<TData, TValue> {
   columns: ColumnDef<TData, TValue>[];
@@ -179,7 +191,7 @@ export function DataTable<TData, TValue>({
                   >
                     {row.getVisibleCells().map((cell) => (
                       <td key={cell.id} className="p-4 text-foreground/90 font-medium">
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        <CellContent cell={cell} />
                       </td>
                     ))}
                   </tr>

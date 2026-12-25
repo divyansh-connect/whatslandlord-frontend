@@ -377,7 +377,7 @@ export const UnifiedChatHub: React.FC = () => {
 
                     return (
                       <div key={m.id} className={clsx('flex flex-col text-xs', isMine ? 'items-end' : 'items-start')}>
-                        <div
+                        <div translate="no"
                           className={clsx(
                             'max-w-[75%] p-3 rounded-2xl text-xs font-medium leading-relaxed break-words shadow-xs',
                             isMine

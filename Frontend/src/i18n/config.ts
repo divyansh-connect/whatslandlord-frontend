@@ -2,6 +2,16 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { en } from './en';
 import { es } from './es';
+import { setAutoTranslateLanguage, translateText } from './autoTranslate';
+
+// Registered before react-i18next so text is already switched when components re-render
+i18n.on('initialized', () => setAutoTranslateLanguage(i18n.language));
+i18n.on('languageChanged', setAutoTranslateLanguage);
+
+if (typeof window !== 'undefined') {
+  const nativeConfirm = window.confirm.bind(window);
+  window.confirm = (message) => nativeConfirm(translateText(String(message ?? '')));
+}
 
 export type AppLanguage = 'en' | 'es';
 

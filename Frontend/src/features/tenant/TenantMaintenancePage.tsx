@@ -223,7 +223,7 @@ export const TenantMaintenancePage: React.FC = () => {
                         <span className="font-black uppercase text-[9px] text-primary">{m.senderName}</span>
                         <span className="text-[8px] text-muted-foreground font-mono">{m.timestamp}</span>
                       </div>
-                      <p className="text-foreground leading-relaxed font-semibold">{m.text}</p>
+                      <p translate="no" className="text-foreground leading-relaxed font-semibold">{m.text}</p>
                     </div>
                   ))
                 ) : (

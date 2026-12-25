@@ -226,6 +226,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
   },
   syncSessionStatus: async () => {
+    const languageBefore = useAuthStore.getState().user?.language;
     try {
       const res: any = await apiClient.get('/auth/session-status');
       const statusData = res?.data;
@@ -243,17 +244,18 @@ export const useAuthStore = create<AuthState>((set) => ({
         return;
       }
 
-      // Follow a change made on another device; ignore it if the server value is the one we already know
+      // Follow a change made on another device, unless the user changed language here meanwhile
       const knownUser = useAuthStore.getState().user;
-      if (knownUser && statusData.language && statusData.language !== knownUser.language) {
-        applyLanguage(statusData.language);
-      }
+      const languageChanged = Boolean(
+        knownUser && statusData.language && statusData.language !== languageBefore && knownUser.language === languageBefore
+      );
+      if (languageChanged) applyLanguage(statusData.language);
 
       set((state) => {
         if (!state.user) return state;
         const newUser: User = {
           ...state.user,
-          language: statusData.language ?? state.user.language,
+          language: languageChanged ? statusData.language : state.user.language,
           planName: statusData.planName ?? state.user.planName,
           planType: statusData.planType ?? state.user.planType,
           maxProperties: statusData.maxProperties ?? state.user.maxProperties,

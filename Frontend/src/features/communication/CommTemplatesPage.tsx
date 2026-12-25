@@ -132,7 +132,7 @@ export const CommTemplatesPage: React.FC = () => {
               <h4 className="font-extrabold text-sm uppercase">{selectedTemplate.title}</h4>
               <p className="text-[10px] text-muted-foreground uppercase mt-0.5">{selectedTemplate.category}</p>
             </div>
-            <div className="bg-secondary/15 p-4 rounded-xl border font-mono whitespace-pre-wrap leading-relaxed">
+            <div translate="no" className="bg-secondary/15 p-4 rounded-xl border font-mono whitespace-pre-wrap leading-relaxed">
               {selectedTemplate.body}
             </div>
             <div className="flex justify-end border-t pt-4">

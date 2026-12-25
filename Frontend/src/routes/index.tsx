@@ -4803,9 +4803,9 @@ const PlatformSecurityPoliciesView: React.FC = () => {
           <div className="space-y-1">
             <label className="text-[10px] font-bold text-muted-foreground uppercase">{t('platformSecurity.policies.minPasswordLength')}</label>
             <select className="w-full p-2.5 rounded border bg-secondary text-xs font-semibold focus:outline-none">
-              <option>{t('platformSecurity.policies.options.eight')}</option>
-              <option>{t('platformSecurity.policies.options.twelve')}</option>
-              <option>{t('platformSecurity.policies.options.sixteen')}</option>
+              <option value="8 Characters">{t('platformSecurity.policies.options.eight')}</option>
+              <option value="12 Characters (Recommended)">{t('platformSecurity.policies.options.twelve')}</option>
+              <option value="16 Characters">{t('platformSecurity.policies.options.sixteen')}</option>
             </select>
           </div>
           <div className="space-y-1">

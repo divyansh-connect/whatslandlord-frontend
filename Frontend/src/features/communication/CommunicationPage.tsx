@@ -44,7 +44,7 @@ export const CommunicationPage: React.FC = () => {
                   <span className="font-bold text-xs">{m.sender}</span>
                   <span className="text-[10px] text-muted-foreground">{m.time}</span>
                 </div>
-                <p className="text-sm mt-1 text-foreground/80 font-medium">{m.text}</p>
+                <p translate="no" className="text-sm mt-1 text-foreground/80 font-medium">{m.text}</p>
               </div>
             </div>
           ))}

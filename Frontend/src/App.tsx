@@ -2,6 +2,7 @@ import { RouterProvider } from '@tanstack/react-router';
 import { QueryClient, QueryClientProvider, QueryCache, MutationCache } from '@tanstack/react-query';
 import { router } from './routes';
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from './components/ui/Dialog';
 import { Button } from './components/ui/Button';
 import { useErrorStore } from './store/useStore';
@@ -134,9 +135,12 @@ function ErrorModal() {
 }
 
 function App() {
+  const { i18n } = useTranslation();
+
   return (
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
+      {/* Remount on language change so every screen is redrawn in the new language */}
+      <RouterProvider key={i18n.language} router={router} />
       <ErrorModal />
     </QueryClientProvider>
   );

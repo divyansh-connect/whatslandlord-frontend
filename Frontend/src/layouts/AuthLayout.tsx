@@ -2,6 +2,7 @@ import React from 'react';
 import { useThemeStore } from '../store/useStore';
 import { Sun, Moon } from 'lucide-react';
 import { Button } from '../components/ui/Button';
+import { LanguageSelector } from '../components/LanguageSelector';
 
 interface AuthLayoutProps {
   children: React.ReactNode;
@@ -13,7 +14,8 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children }) => {
   return (
     <div className="relative min-h-screen w-full flex bg-slate-50 dark:bg-slate-950 font-sans overflow-hidden text-slate-900 dark:text-white transition-colors duration-300">
       {/* Floating Theme Toggle Switch */}
-      <div className="absolute top-4 right-4 z-50">
+      <div className="absolute top-4 right-4 z-50 flex items-center gap-2">
+        <LanguageSelector />
         <Button 
           variant="ghost" 
           size="icon" 

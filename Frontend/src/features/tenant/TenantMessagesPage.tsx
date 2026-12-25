@@ -232,7 +232,7 @@ export const TenantMessagesPage: React.FC = () => {
                     <span className="text-[9px] text-muted-foreground uppercase font-bold mb-1 px-1">
                       {isMine ? 'You' : 'Property Manager'}
                     </span>
-                    <div
+                    <div translate="no"
                       className={clsx(
                         'max-w-[75%] p-3 rounded-2xl text-xs font-medium leading-relaxed break-words shadow-xs',
                         isMine

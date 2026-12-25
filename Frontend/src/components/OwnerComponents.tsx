@@ -157,7 +157,7 @@ export const OwnerMessageThread: React.FC<OwnerMessageThreadProps> = ({ messages
           return (
             <div key={m.id} className={clsx('flex flex-col text-xs', isMe ? 'items-end' : 'items-start')}>
               <span className="text-[9px] text-muted-foreground uppercase font-bold mb-1">{m.sender}</span>
-              <div className={clsx(
+              <div translate="no" className={clsx(
                 'max-w-[75%] p-3 rounded-xl font-semibold',
                 isMe ? 'bg-primary text-primary-foreground rounded-tr-none' : 'bg-secondary/40 text-foreground rounded-tl-none border'
               )}>
