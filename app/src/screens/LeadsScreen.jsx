@@ -4945,7 +4945,7 @@ export const LeadsScreen = ({ onNavigate, onBack, initialTab = 'leads', targetLe
                     {selectedLease.notes ? (
                       <>
                         <Text style={styles.formLabel} allowFontScaling={false}>TERMS & COVENANTS</Text>
-                        <Text style={[styles.formPickerText, { color: colors.textSecondary, fontSize: 12 }]} allowFontScaling={false}>
+                        <Text translate="no" style={[styles.formPickerText, { color: colors.textSecondary, fontSize: 12 }]} allowFontScaling={false}>
                           {selectedLease.notes}
                         </Text>
                       </>

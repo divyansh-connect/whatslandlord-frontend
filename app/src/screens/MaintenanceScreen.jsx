@@ -3313,7 +3313,7 @@ export const MaintenanceScreen = ({
                             return (
                               <View key={msg.id || i} style={[styles.chatBubble, isMe ? styles.chatBubbleMe : styles.chatBubbleOther]}>
                                 <Text style={styles.chatSender} allowFontScaling={false}>{msg.senderName} ({msg.role})</Text>
-                                <Text style={styles.chatText} allowFontScaling={false}>{msg.text}</Text>
+                                <Text translate="no" style={styles.chatText} allowFontScaling={false}>{msg.text}</Text>
                                 <Text style={styles.chatTime} allowFontScaling={false}>{msg.timestamp}</Text>
                               </View>
                             );

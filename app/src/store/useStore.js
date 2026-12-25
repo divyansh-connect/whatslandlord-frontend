@@ -3,6 +3,17 @@ import { Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { apiClient } from '../api/client';
+import { setAutoTranslateLanguage, translateText } from '../i18n/autoTranslate';
+
+// Native popups are not rendered through JSX, so translate their text here
+const nativeAlert = Alert.alert.bind(Alert);
+Alert.alert = (title, message, buttons, ...rest) =>
+  nativeAlert(
+    translateText(title),
+    translateText(message),
+    Array.isArray(buttons) ? buttons.map((b) => ({ ...b, text: translateText(b.text) })) : buttons,
+    ...rest
+  );
 
 // Safe storage wrapper to prevent native module crashes in Expo Go
 let localCache = {};
@@ -41,7 +52,7 @@ export const safeStorage = {
 };
 
 // --- Theme & Language Store ---
-export const useThemeStore = create((set) => ({
+export const useThemeStore = create((set, get) => ({
   theme: 'light', // Default is Light Mode (Dark mode OFF)
   language: 'en', // 'en' | 'es'
   toggleTheme: async () => {
@@ -55,13 +66,32 @@ export const useThemeStore = create((set) => ({
     await safeStorage.setItem('theme', theme);
     set({ theme });
   },
+  // Changes the language on this device only
+  applyLanguage: async (language) => {
+    const next = language === 'es' ? 'es' : 'en';
+    setAutoTranslateLanguage(next);
+    set({ language: next });
+    await safeStorage.setItem('language', next);
+  },
+  // The user picked a language: apply it and save it on their account (shared with the web app)
   setLanguage: async (language) => {
-    await safeStorage.setItem('language', language);
-    set({ language });
+    await get().applyLanguage(language);
+    const auth = useAuthStore.getState();
+    const userId = auth.user?.id;
+    if (!userId) return;
+    try {
+      await apiClient.put('/auth/language', { language }, auth.logout, auth.refreshAccessToken);
+      if (useAuthStore.getState().user?.id === userId) {
+        await useAuthStore.getState().updateUser({ language });
+      }
+    } catch (e) {
+      console.log('Could not save language to the account:', e.message);
+    }
   },
   loadTheme: async () => {
     const savedTheme = await safeStorage.getItem('theme');
     const savedLang = await safeStorage.getItem('language');
+    setAutoTranslateLanguage(savedLang);
     set({
       theme: savedTheme === 'dark' ? 'dark' : 'light', // Defaults to light unless user explicitly saved 'dark'
       language: (savedLang === 'es' || savedLang === 'hi' || savedLang === 'en') ? savedLang : 'en',
@@ -159,6 +189,7 @@ export const useAuthStore = create((set, get) => ({
           isTrialExpired: Boolean(apiUser.isTrialExpired),
           isInGracePeriod: Boolean(apiUser.isInGracePeriod),
           isAccessBlocked: Boolean(apiUser.isAccessBlocked),
+          language: apiUser.language,
           token: token,
           refreshToken: refreshToken,
         };
@@ -168,6 +199,10 @@ export const useAuthStore = create((set, get) => ({
         const savedTheme = await safeStorage.getItem('theme');
         if (savedTheme !== 'dark') {
           useThemeStore.getState().setTheme('light');
+        }
+        // null = no choice saved yet -> English; undefined = server could not tell -> keep device language
+        if (apiUser.language !== undefined) {
+          await useThemeStore.getState().applyLanguage(apiUser.language);
         }
         set({ user: loggedInUser, isAuthenticated: true });
         return true;
@@ -245,7 +280,17 @@ export const useAuthStore = create((set, get) => ({
         return;
       }
 
+      // Follow a change made on another device, unless the user changed language here meanwhile
+      const languageChanged =
+        statusData.language &&
+        statusData.language !== state.user.language &&
+        get().user?.language === state.user.language;
+      if (languageChanged) {
+        await useThemeStore.getState().applyLanguage(statusData.language);
+      }
+
       await get().updateUser({
+        ...(languageChanged ? { language: statusData.language } : {}),
         planName: statusData.planName ?? state.user.planName,
         planType: statusData.planType ?? state.user.planType,
         maxProperties: statusData.maxProperties ?? state.user.maxProperties,

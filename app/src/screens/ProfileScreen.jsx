@@ -18,12 +18,15 @@ import {
 import { AppActivityIndicator as ActivityIndicator } from '../components/AppActivityIndicator';
 import apiClient from '../api/client';
 import { useAuthStore, useThemeStore } from '../store/useStore';
+import { useTranslation } from '../i18n';
 import { Ionicons } from '@expo/vector-icons';
 import { changePasswordSchema, provisionUserSchema } from '../validations/mobile.validation';
 
 export const ProfileScreen = ({ onNavigate, onBack }) => {
   const { user, logout, refreshAccessToken } = useAuthStore();
   const { theme, toggleTheme, language, setLanguage } = useThemeStore();
+  const { t } = useTranslation();
+  const preferredLanguage = language === 'es' ? 'Spanish (Español)' : 'English (US)';
 
   const isDarkMode = theme === 'dark';
 
@@ -67,7 +70,6 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
   const [streetAddress, setStreetAddress] = useState('');
   const [vehicles, setVehicles] = useState('Toyota Camry (2022) - Tag #XYZ-9081');
   const [pets, setPets] = useState('Golden Retriever (Dog)');
-  const [preferredLanguage, setPreferredLanguage] = useState('English (US)');
   const [userEmail, setUserEmail] = useState('');
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
@@ -230,14 +232,6 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
         setStreetAddress(data.streetAddress || '');
         if (data.vehicles) setVehicles(data.vehicles);
         if (data.pets) setPets(data.pets);
-        if (data.preferredLanguage) {
-          setPreferredLanguage(data.preferredLanguage);
-          if (data.preferredLanguage.toLowerCase().includes('spanish') || data.preferredLanguage.toLowerCase().includes('es')) {
-            setLanguage('es');
-          } else {
-            setLanguage('en');
-          }
-        }
       } else {
         setFirstName(user?.firstName || '');
         setLastName(user?.lastName || '');
@@ -399,27 +393,7 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
   // ----------------------------------------------------
   // PERSONAL PROFILE EDIT MUTATIONS & PREFERENCES
   // ----------------------------------------------------
-  const handleSelectLanguage = async (langCode, langLabel) => {
-    setLanguage(langCode);
-    setPreferredLanguage(langLabel);
-    try {
-      let endpoint = '/portal/user/profile';
-      if (role === 'Tenant') {
-        endpoint = '/portal/tenant/profile';
-      } else if (role === 'Owner') {
-        endpoint = '/portal/owner/profile';
-      } else if (role === 'Maintenance') {
-        endpoint = '/portal/staff/profile';
-      }
-
-      await apiClient.post(endpoint, { preferredLanguage: langLabel }, logout, refreshAccessToken).catch(() => null);
-      if (role !== 'Tenant' && role !== 'Owner' && role !== 'Maintenance') {
-        await apiClient.put('/portal/profile', { preferredLanguage: langLabel }, logout, refreshAccessToken).catch(() => null);
-      }
-    } catch (e) {
-      // ignore
-    }
-  };
+  const handleSelectLanguage = (langCode) => setLanguage(langCode);
 
   const handleSavePersonalProfile = async () => {
     if (!firstName.trim()) {
@@ -582,7 +556,7 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
     return (
       <View style={styles.centerLoading}>
         <ActivityIndicator size="large" color="#38bdf8" />
-        <Text style={styles.loadingText} allowFontScaling={false}>Loading configurations...</Text>
+        <Text style={styles.loadingText} allowFontScaling={false}>{t('profile.loading')}</Text>
       </View>
     );
   }
@@ -608,7 +582,7 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
             </Text>
             <View style={{ backgroundColor: 'rgba(56, 189, 248, 0.15)', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 6, marginTop: 12 }}>
               <Text style={{ color: '#38bdf8', fontSize: 10.5, fontWeight: '800', letterSpacing: 0.5 }} allowFontScaling={false}>
-                SUPER ADMIN PLATFORM
+                {t('profile.superAdminBadge')}
               </Text>
             </View>
           </View>
@@ -616,7 +590,7 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
           <View style={{ backgroundColor: colors.cardBg, borderColor: colors.cardBorder, width: '100%', padding: 18, borderRadius: 16, borderWidth: 1, marginTop: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <Ionicons name={isDarkMode ? "moon-outline" : "sunny-outline"} size={20} color="#38bdf8" />
-              <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '700' }} allowFontScaling={false}>Dark Mode Theme</Text>
+              <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '700' }} allowFontScaling={false}>{t('profile.darkMode')}</Text>
             </View>
             <Switch
               value={isDarkMode}
@@ -626,13 +600,32 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
             />
           </View>
 
+          <View style={{ backgroundColor: colors.cardBg, borderColor: colors.cardBorder, width: '100%', padding: 18, borderRadius: 16, borderWidth: 1, marginTop: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 }}>
+              <Ionicons name="globe-outline" size={20} color="#38bdf8" />
+              <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '700' }} allowFontScaling={false}>{t('profile.appLanguage')}</Text>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {[{ code: 'en', label: 'English' }, { code: 'es', label: 'Español' }].map((opt) => (
+                <TouchableOpacity
+                  key={opt.code}
+                  onPress={() => handleSelectLanguage(opt.code)}
+                  style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, borderWidth: 1, borderColor: language === opt.code ? '#38bdf8' : colors.cardBorder, backgroundColor: language === opt.code ? 'rgba(56, 189, 248, 0.15)' : 'transparent' }}
+                  activeOpacity={0.8}
+                >
+                  <Text style={{ color: language === opt.code ? '#38bdf8' : colors.textSecondary, fontSize: 12, fontWeight: '700' }} allowFontScaling={false}>{opt.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
           <TouchableOpacity 
             style={{ width: '100%', backgroundColor: 'rgba(239, 68, 68, 0.12)', paddingVertical: 14, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(239, 68, 68, 0.3)', marginTop: 24, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 }}
             onPress={logout}
             activeOpacity={0.8}
           >
             <Ionicons name="log-out-outline" size={18} color="#ef4444" />
-            <Text style={{ color: '#ef4444', fontSize: 14, fontWeight: '800' }} allowFontScaling={false}>Log Out</Text>
+            <Text style={{ color: '#ef4444', fontSize: 14, fontWeight: '800' }} allowFontScaling={false}>{t('menu.logout')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -677,10 +670,10 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
               <View style={[styles.settingsCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
                 <View style={[styles.cardHeaderRow, { borderBottomColor: colors.cardBorder }]}>
                   <Ionicons name="sparkles" size={16} color="#38bdf8" style={{ marginRight: 6 }} />
-                  <Text style={[styles.cardTitle, { color: colors.textPrimary }]} allowFontScaling={false}>Corporate Settings & Profile</Text>
+                  <Text style={[styles.cardTitle, { color: colors.textPrimary }]} allowFontScaling={false}>{t('profile.corporateSettings')}</Text>
                 </View>
 
-                <Text style={[styles.formLabel, { color: colors.textSecondary }]} allowFontScaling={false}>COMPANY NAME</Text>
+                <Text style={[styles.formLabel, { color: colors.textSecondary }]} allowFontScaling={false}>{t('profile.companyName')}</Text>
                 <TextInput
                   style={[styles.formInput, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder, color: colors.textPrimary }]}
                   placeholder="Apex Properties Inc."
@@ -689,7 +682,7 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
                   onChangeText={setCompanyName}
                 />
 
-                <Text style={[styles.formLabel, { color: colors.textSecondary }]} allowFontScaling={false}>CORPORATE HEADQUARTERS ADDRESS</Text>
+                <Text style={[styles.formLabel, { color: colors.textSecondary }]} allowFontScaling={false}>{t('profile.companyAddress')}</Text>
                 <TextInput
                   style={[styles.formInput, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder, color: colors.textPrimary }]}
                   placeholder="100 Pine Street, San Francisco, CA"
@@ -698,7 +691,7 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
                   onChangeText={setCompanyAddress}
                 />
 
-                <Text style={[styles.formLabel, { color: colors.textSecondary }]} allowFontScaling={false}>SYSTEM TIMEZONE</Text>
+                <Text style={[styles.formLabel, { color: colors.textSecondary }]} allowFontScaling={false}>{t('profile.timezone')}</Text>
                 <TouchableOpacity
                   style={[styles.formPickerSelector, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}
                   onPress={() => setActivePicker(activePicker === 'timezone' ? null : 'timezone')}
@@ -732,7 +725,7 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
                   </View>
                 )}
 
-                <Text style={[styles.formLabel, { color: colors.textSecondary }]} allowFontScaling={false}>BASE CURRENCY</Text>
+                <Text style={[styles.formLabel, { color: colors.textSecondary }]} allowFontScaling={false}>{t('profile.currency')}</Text>
                 <TouchableOpacity
                   style={[styles.formPickerSelector, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}
                   onPress={() => setActivePicker(activePicker === 'currency' ? null : 'currency')}
@@ -772,7 +765,7 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
                   ) : (
                     <>
                       <Ionicons name="save-outline" size={16} color="#0f172a" style={{ marginRight: 6 }} />
-                      <Text style={styles.saveConfigBtnText} allowFontScaling={false}>Save Configurations</Text>
+                      <Text style={styles.saveConfigBtnText} allowFontScaling={false}>{t('profile.saveConfig')}</Text>
                     </>
                   )}
                 </TouchableOpacity>
@@ -836,7 +829,7 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                       <Text style={{ fontSize: 16, marginRight: 8 }}>{language === 'es' ? '🇪🇸' : '🇺🇸'}</Text>
                       <Text style={[styles.formPickerText, { color: colors.textPrimary }]} allowFontScaling={false}>
-                        {preferredLanguage || (language === 'es' ? 'Spanish (Español)' : 'English (US)')}
+                        {preferredLanguage}
                       </Text>
                     </View>
                     <Ionicons
@@ -860,7 +853,7 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
                             language === opt.code && { backgroundColor: 'rgba(56, 189, 248, 0.15)' }
                           ]}
                           onPress={() => {
-                            handleSelectLanguage(opt.code, opt.label);
+                            handleSelectLanguage(opt.code);
                             setIsLanguageDropdownOpen(false);
                           }}
                           activeOpacity={0.8}
@@ -889,7 +882,7 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
               <View style={[styles.settingsCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder, marginTop: 16 }]}>
                 <TouchableOpacity style={styles.logoutBtn} onPress={logout}>
                   <Ionicons name="log-out-outline" size={18} color="#ef4444" style={{ marginRight: 6 }} />
-                  <Text style={styles.logoutBtnText} allowFontScaling={false}>Log Out of WhatsLandlord Staff</Text>
+                  <Text style={styles.logoutBtnText} allowFontScaling={false}>{t('menu.logout')}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -1142,7 +1135,7 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <Text style={{ fontSize: 16, marginRight: 8 }}>{language === 'es' ? '🇪🇸' : '🇺🇸'}</Text>
               <Text style={[styles.formPickerText, { color: colors.textPrimary }]} allowFontScaling={false}>
-                {preferredLanguage || (language === 'es' ? 'Spanish (Español)' : 'English (US)')}
+                {preferredLanguage}
               </Text>
             </View>
             <Ionicons
@@ -1166,7 +1159,7 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
                     language === opt.code && { backgroundColor: 'rgba(56, 189, 248, 0.15)' }
                   ]}
                   onPress={() => {
-                    handleSelectLanguage(opt.code, opt.label);
+                    handleSelectLanguage(opt.code);
                     setIsLanguageDropdownOpen(false);
                   }}
                   activeOpacity={0.8}

@@ -5,6 +5,7 @@ import { AppActivityIndicator as ActivityIndicator } from './components/AppActiv
 import { StatusBar } from 'expo-status-bar';
 import { useAuthStore, useThemeStore } from './store/useStore';
 import { Ionicons } from '@expo/vector-icons';
+import { translate } from './i18n';
 
 LogBox.ignoreLogs([
   'Cannot connect to Expo CLI.',
@@ -353,7 +354,7 @@ export default function App() {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#38bdf8" />
-        <Text style={styles.loadingText} allowFontScaling={false}>Initializing Portal...</Text>
+        <Text style={styles.loadingText} allowFontScaling={false}>{translate(language, 'common.initializing')}</Text>
       </View>
     );
   }
@@ -362,7 +363,7 @@ export default function App() {
     return (
       <>
         <StatusBar style="light" />
-        <LoginScreen />
+        <LoginScreen key={language} />
       </>
     );
   }
@@ -748,7 +749,8 @@ export default function App() {
 
       {/* Main Screen Content */}
       <View style={[styles.content, activeTab !== 'dashboard' && styles.nonDashboardContent]}>
-        {renderScreen()}
+        {/* Remount on language change so the open screen is redrawn in the new language */}
+        <React.Fragment key={language}>{renderScreen()}</React.Fragment>
       </View>
 
       {/* Fixed Bottom Navigation Bar - automatically hidden when keyboard is open */}

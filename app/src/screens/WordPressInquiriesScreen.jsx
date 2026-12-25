@@ -217,7 +217,7 @@ export const WordPressInquiriesScreen = () => {
 
                 <Text style={styles.sectionHeader}>Message:</Text>
                 <View style={styles.messageBox}>
-                  <Text style={styles.messageText}>{selectedInquiry.message}</Text>
+                  <Text translate="no" style={styles.messageText}>{selectedInquiry.message}</Text>
                 </View>
 
                 <Text style={styles.sectionHeader}>Update Status:</Text>

@@ -17,7 +17,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { apiClient } from '../api/client';
-import { useAuthStore } from '../store/useStore';
+import { useAuthStore, useThemeStore } from '../store/useStore';
 import { useThemeColors } from '../theme';
 import { CompanySignupModal } from '../components/CompanySignupModal';
 
@@ -25,6 +25,9 @@ export const LoginScreen = () => {
   const { colors, isDarkMode } = useThemeColors();
   const styles = getStyles(colors, isDarkMode);
   
+  const language = useThemeStore((state) => state.language);
+  const setLanguage = useThemeStore((state) => state.setLanguage);
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -176,6 +179,18 @@ export const LoginScreen = () => {
               </View>
               <Text style={styles.brandTitle} allowFontScaling={false}>WhatsLandlord</Text>
               <Text style={styles.subtitle} allowFontScaling={false}>Management & Leasing Portal</Text>
+              <View style={styles.languageRow}>
+                {[['en', 'English'], ['es', 'Español']].map(([code, label]) => (
+                  <TouchableOpacity
+                    key={code}
+                    style={[styles.languageBtn, language === code && styles.languageBtnActive]}
+                    onPress={() => setLanguage(code)}
+                    activeOpacity={0.8}
+                  >
+                    <Text translate="no" style={[styles.languageBtnText, language === code && styles.languageBtnTextActive]} allowFontScaling={false}>{label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
             </View>
 
             {/* Centered Glassmorphism Login Card */}
@@ -861,6 +876,30 @@ const getStyles = (colors, isDarkMode) => StyleSheet.create({
     fontWeight: '800',
     color: isDarkMode ? '#f8fafc' : '#0f172a',
     letterSpacing: 0.5,
+  },
+  languageRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 12,
+  },
+  languageBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: isDarkMode ? 'rgba(255, 255, 255, 0.4)' : 'rgba(15, 23, 42, 0.4)',
+  },
+  languageBtnActive: {
+    backgroundColor: '#2563eb',
+    borderColor: '#2563eb',
+  },
+  languageBtnText: {
+    color: isDarkMode ? '#ffffff' : '#0f172a',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  languageBtnTextActive: {
+    color: '#ffffff',
   },
   subtitle: {
     fontSize: 12,

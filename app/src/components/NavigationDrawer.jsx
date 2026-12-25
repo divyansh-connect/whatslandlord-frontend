@@ -11,13 +11,14 @@ import {
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useAuthStore, useThemeStore } from '../store/useStore';
+import { useAuthStore } from '../store/useStore';
+import { useTranslation } from '../i18n';
 import { useThemeColors } from '../theme';
 import { PlanUpgradeBadge } from './PlanUpgradeBadge';
 
 export const NavigationDrawer = ({ visible, onClose, activeScreen, activeTab, onSelectScreen }) => {
   const { user, logout } = useAuthStore();
-  const { language } = useThemeStore();
+  const { t, language, roleLabel } = useTranslation();
   const { colors, isDarkMode } = useThemeColors();
   const styles = getStyles(colors, isDarkMode);
 
@@ -44,117 +45,117 @@ export const NavigationDrawer = ({ visible, onClose, activeScreen, activeTab, on
   const managerMenus = [
     {
       id: 'dashboard',
-      title: 'Overview',
+      title: t('menu.overview'),
       icon: 'home-outline',
       screen: 'dashboard',
     },
     {
       id: 'ai',
-      title: 'AI Assistant',
+      title: t('menu.aiAssistant'),
       icon: 'sparkles-outline',
       screen: 'ai',
       badge: 'PRO',
     },
     {
       id: 'properties',
-      title: 'Properties',
+      title: t('menu.properties'),
       icon: 'business-outline',
       screen: 'properties',
       submenus: [
-        { id: 'prop-list', title: 'Properties', screen: 'properties', tab: 'properties' },
-        { id: 'prop-units', title: 'Units', screen: 'properties', tab: 'units' },
-        { id: 'prop-drafts', title: 'Drafts', screen: 'properties', tab: 'drafts' },
+        { id: 'prop-list', title: t('menu.properties'), screen: 'properties', tab: 'properties' },
+        { id: 'prop-units', title: t('menu.units'), screen: 'properties', tab: 'units' },
+        { id: 'prop-drafts', title: t('menu.drafts'), screen: 'properties', tab: 'drafts' },
       ],
     },
     {
       id: 'tenants',
-      title: 'Tenants',
+      title: t('menu.tenants'),
       icon: 'people-outline',
       screen: 'tenants',
       submenus: [
-        { id: 'tenants-dir', title: 'Tenant Directory', screen: 'tenants' },
-        { id: 'inactive-tenants', title: 'Inactive Tenants', screen: 'inactive-tenants' },
+        { id: 'tenants-dir', title: t('menu.tenantDirectory'), screen: 'tenants' },
+        { id: 'inactive-tenants', title: t('menu.inactiveTenants'), screen: 'inactive-tenants' },
       ],
     },
     {
       id: 'owners',
-      title: 'Owners',
+      title: t('menu.owners'),
       icon: 'person-circle-outline',
       screen: 'owners',
     },
     {
       id: 'leasing',
-      title: 'Leasing',
+      title: t('menu.leasing'),
       icon: 'document-text-outline',
       screen: 'leads',
       submenus: [
-        { id: 'lease-leads', title: 'Leads & Inquiries', screen: 'leads', tab: 'leads' },
-        { id: 'lease-apps', title: 'Applications', screen: 'leads', tab: 'applications' },
-        { id: 'lease-screen', title: 'Tenant Screening', screen: 'leads', tab: 'screening' },
-        { id: 'lease-list', title: 'Active Leases', screen: 'leads', tab: 'leases' },
-        { id: 'lease-renew', title: 'Renewals', screen: 'leads', tab: 'renewals' },
-        { id: 'lease-movein', title: 'Move-In Checklist', screen: 'leads', tab: 'movein' },
-        { id: 'lease-moveout', title: 'Move-Out', screen: 'leads', tab: 'moveout' },
-        { id: 'lease-temp', title: 'Inspection Templates', screen: 'inspection-templates' },
+        { id: 'lease-leads', title: t('menu.leads'), screen: 'leads', tab: 'leads' },
+        { id: 'lease-apps', title: t('menu.applications'), screen: 'leads', tab: 'applications' },
+        { id: 'lease-screen', title: t('menu.tenantScreening'), screen: 'leads', tab: 'screening' },
+        { id: 'lease-list', title: t('menu.activeLeases'), screen: 'leads', tab: 'leases' },
+        { id: 'lease-renew', title: t('menu.renewals'), screen: 'leads', tab: 'renewals' },
+        { id: 'lease-movein', title: t('menu.moveIn'), screen: 'leads', tab: 'movein' },
+        { id: 'lease-moveout', title: t('menu.moveOut'), screen: 'leads', tab: 'moveout' },
+        { id: 'lease-temp', title: t('menu.inspectionTemplates'), screen: 'inspection-templates' },
       ],
     },
     {
       id: 'maintenance',
-      title: 'Maintenance',
+      title: t('menu.maintenance'),
       icon: 'hammer-outline',
       screen: 'maintenance',
       submenus: [
-        { id: 'maint-dash', title: 'Overview', screen: 'maintenance', tab: 'dashboard' },
-        { id: 'maint-req', title: 'Service Requests', screen: 'maintenance', tab: 'requests' },
-        { id: 'maint-wo', title: 'Work Orders', screen: 'maintenance', tab: 'work_orders' },
-        { id: 'maint-viol', title: 'Violations', screen: 'maintenance', tab: 'violations' },
-        { id: 'maint-vend', title: 'Maintenance Staff', screen: 'maintenance', tab: 'staff' },
+        { id: 'maint-dash', title: t('menu.overview'), screen: 'maintenance', tab: 'dashboard' },
+        { id: 'maint-req', title: t('menu.serviceRequests'), screen: 'maintenance', tab: 'requests' },
+        { id: 'maint-wo', title: t('menu.workOrders'), screen: 'maintenance', tab: 'work_orders' },
+        { id: 'maint-viol', title: t('menu.violations'), screen: 'maintenance', tab: 'violations' },
+        { id: 'maint-vend', title: t('menu.maintenanceStaff'), screen: 'maintenance', tab: 'staff' },
       ],
     },
     {
       id: 'accounting',
-      title: 'Accounting',
+      title: t('menu.accounting'),
       icon: 'calculator-outline',
       screen: 'accounting',
       submenus: [
-        { id: 'acc-dash', title: 'Cash Flow Dashboard', screen: 'accounting', tab: 'dashboard' },
-        { id: 'acc-coa', title: 'Chart of Accounts', screen: 'accounting', tab: 'coa' },
-        { id: 'acc-inc', title: 'Transactions (Income)', screen: 'accounting', tab: 'income' },
-        { id: 'acc-exp', title: 'Expenses', screen: 'accounting', tab: 'expenses' },
+        { id: 'acc-dash', title: t('menu.cashFlow'), screen: 'accounting', tab: 'dashboard' },
+        { id: 'acc-coa', title: t('menu.chartOfAccounts'), screen: 'accounting', tab: 'coa' },
+        { id: 'acc-inc', title: t('menu.income'), screen: 'accounting', tab: 'income' },
+        { id: 'acc-exp', title: t('menu.expenses'), screen: 'accounting', tab: 'expenses' },
       ],
     },
     {
       id: 'rent',
-      title: 'Rent & Payments',
+      title: t('menu.rentAndPayments'),
       icon: 'card-outline',
       screen: 'rent',
       submenus: [
-        { id: 'rent-pay', title: 'Received Payments', screen: 'rent', tab: 'payments' },
-        { id: 'rent-inv', title: 'Invoices', screen: 'rent', tab: 'invoices' },
-        { id: 'rent-ledg', title: 'Rent Ledger', screen: 'rent', tab: 'ledger' },
+        { id: 'rent-pay', title: t('menu.receivedPayments'), screen: 'rent', tab: 'payments' },
+        { id: 'rent-inv', title: t('menu.invoices'), screen: 'rent', tab: 'invoices' },
+        { id: 'rent-ledg', title: t('menu.rentLedger'), screen: 'rent', tab: 'ledger' },
       ],
     },
     {
       id: 'communication',
-      title: 'Communications',
+      title: t('menu.communications'),
       icon: 'chatbubble-ellipses-outline',
       screen: 'communication',
     },
     {
       id: 'documents',
-      title: 'Documents',
+      title: t('menu.documents'),
       icon: 'folder-outline',
       screen: 'documents',
     },
     {
       id: 'restore-bin',
-      title: 'Restore Bin',
+      title: t('menu.restoreBin'),
       icon: 'refresh-circle-outline',
       screen: 'restore-bin',
     },
     {
       id: 'reports',
-      title: 'Reports',
+      title: t('menu.reports'),
       icon: 'bar-chart-outline',
       screen: 'reports',
     },
@@ -200,48 +201,48 @@ export const NavigationDrawer = ({ visible, onClose, activeScreen, activeTab, on
   let currentRoleMenus = isCoManager ? filteredCoManagerMenus : managerMenus;
   if (isSuperAdmin) {
     currentRoleMenus = [
-      { id: 'dashboard', title: 'Dashboard', icon: 'grid-outline', screen: 'dashboard' },
-      { id: 'companies', title: 'Companies', icon: 'business-outline', screen: 'companies' },
-      { id: 'subscriptions', title: 'Subscriptions', icon: 'card-outline', screen: 'subscriptions' },
-      { id: 'platform-payments', title: 'Platform Payments', icon: 'wallet-outline', screen: 'platform-payments' },
+      { id: 'dashboard', title: t('menu.dashboard'), icon: 'grid-outline', screen: 'dashboard' },
+      { id: 'companies', title: t('menu.companies'), icon: 'business-outline', screen: 'companies' },
+      { id: 'subscriptions', title: t('menu.subscriptions'), icon: 'card-outline', screen: 'subscriptions' },
+      { id: 'platform-payments', title: t('menu.platformPayments'), icon: 'wallet-outline', screen: 'platform-payments' },
     ];
   } else if (isOwner) {
     currentRoleMenus = [
-      { id: 'dashboard', title: 'Overview', icon: 'home-outline', screen: 'dashboard' },
-      { id: 'properties', title: 'Properties', icon: 'business-outline', screen: 'properties' },
-      { id: 'financials', title: 'Financials', icon: 'card-outline', screen: 'financials' },
-      { id: 'statements', title: 'Statements', icon: 'document-text-outline', screen: 'statements' },
-      { id: 'distributions', title: 'Distributions', icon: 'cash-outline', screen: 'distributions' },
-      { id: 'maintenance', title: 'Maintenance', icon: 'checkbox-outline', screen: 'maintenance' },
-      { id: 'documents', title: 'Documents', icon: 'folder-outline', screen: 'documents' },
-      { id: 'reports', title: 'Reports', icon: 'bar-chart-outline', screen: 'reports' },
-      { id: 'communication', title: 'Communications', icon: 'chatbubble-ellipses-outline', screen: 'communication' },
+      { id: 'dashboard', title: t('menu.overview'), icon: 'home-outline', screen: 'dashboard' },
+      { id: 'properties', title: t('menu.properties'), icon: 'business-outline', screen: 'properties' },
+      { id: 'financials', title: t('menu.financials'), icon: 'card-outline', screen: 'financials' },
+      { id: 'statements', title: t('menu.statements'), icon: 'document-text-outline', screen: 'statements' },
+      { id: 'distributions', title: t('menu.distributions'), icon: 'cash-outline', screen: 'distributions' },
+      { id: 'maintenance', title: t('menu.maintenance'), icon: 'checkbox-outline', screen: 'maintenance' },
+      { id: 'documents', title: t('menu.documents'), icon: 'folder-outline', screen: 'documents' },
+      { id: 'reports', title: t('menu.reports'), icon: 'bar-chart-outline', screen: 'reports' },
+      { id: 'communication', title: t('menu.communications'), icon: 'chatbubble-ellipses-outline', screen: 'communication' },
     ];
   } else if (isTenant) {
     currentRoleMenus = [
-      { id: 'dashboard', title: 'Overview', icon: 'home-outline', screen: 'dashboard' },
-      { id: 'lease', title: 'My Lease', icon: 'document-text-outline', screen: 'lease' },
-      { id: 'rent', title: 'Rent & Payments', icon: 'card-outline', screen: 'rent' },
-      { id: 'maintenance', title: 'Maintenance Requests', icon: 'checkbox-outline', screen: 'maintenance' },
-      { id: 'documents', title: 'Documents', icon: 'folder-outline', screen: 'documents' },
-      { id: 'communication', title: 'Messages', icon: 'chatbubble-ellipses-outline', screen: 'communication' },
-      { id: 'ai', title: 'AI Assistant', icon: 'sparkles-outline', screen: 'ai', badge: 'AI' },
+      { id: 'dashboard', title: t('menu.overview'), icon: 'home-outline', screen: 'dashboard' },
+      { id: 'lease', title: t('menu.myLease'), icon: 'document-text-outline', screen: 'lease' },
+      { id: 'rent', title: t('menu.rentAndPayments'), icon: 'card-outline', screen: 'rent' },
+      { id: 'maintenance', title: t('menu.maintenanceRequests'), icon: 'checkbox-outline', screen: 'maintenance' },
+      { id: 'documents', title: t('menu.documents'), icon: 'folder-outline', screen: 'documents' },
+      { id: 'communication', title: t('menu.messages'), icon: 'chatbubble-ellipses-outline', screen: 'communication' },
+      { id: 'ai', title: t('menu.aiAssistant'), icon: 'sparkles-outline', screen: 'ai', badge: 'AI' },
     ];
   } else if (isCollectionManager) {
     currentRoleMenus = [
-      { id: 'dashboard', title: language === 'es' ? 'Resumen' : 'Overview', icon: 'home-outline', screen: 'dashboard' },
+      { id: 'dashboard', title: t('menu.overview'), icon: 'home-outline', screen: 'dashboard' },
       { id: 'invoices', title: language === 'es' ? 'Facturas' : 'Tenant Invoices', icon: 'document-text-outline', screen: 'invoices' },
       { id: 'payments', title: language === 'es' ? 'Historial de Pagos' : 'Payment History', icon: 'card-outline', screen: 'payments' },
       { id: 'rent-ledger', title: language === 'es' ? 'Libro Mayor' : 'Tenant Ledger', icon: 'book-outline', screen: 'rent-ledger' },
-      { id: 'profile', title: language === 'es' ? 'Perfil' : 'Profile', icon: 'person-outline', screen: 'profile' },
+      { id: 'profile', title: t('menu.profile'), icon: 'person-outline', screen: 'profile' },
     ];
   } else if (isStaff) {
     currentRoleMenus = [
-      { id: 'dashboard', title: 'Overview', icon: 'home-outline', screen: 'dashboard' },
-      { id: 'mytasks', title: 'My Assigned Tasks', icon: 'checkbox-outline', screen: 'mytasks' },
-      { id: 'communication', title: 'Messages', icon: 'chatbubble-ellipses-outline', screen: 'communication' },
-      { id: 'history', title: 'Task History', icon: 'time-outline', screen: 'history' },
-      { id: 'profile', title: 'Profile', icon: 'person-outline', screen: 'profile' },
+      { id: 'dashboard', title: t('menu.overview'), icon: 'home-outline', screen: 'dashboard' },
+      { id: 'mytasks', title: t('menu.myTasks'), icon: 'checkbox-outline', screen: 'mytasks' },
+      { id: 'communication', title: t('menu.messages'), icon: 'chatbubble-ellipses-outline', screen: 'communication' },
+      { id: 'history', title: t('menu.taskHistory'), icon: 'time-outline', screen: 'history' },
+      { id: 'profile', title: t('menu.profile'), icon: 'person-outline', screen: 'profile' },
     ];
   }
 
@@ -275,7 +276,7 @@ export const NavigationDrawer = ({ visible, onClose, activeScreen, activeTab, on
                   </Text>
                   <View style={styles.roleBadge}>
                     <Text style={styles.roleBadgeText} allowFontScaling={false}>
-                      {user?.role || 'Property Manager'}
+                      {roleLabel(user?.role || 'Property Manager')}
                     </Text>
                   </View>
                 </View>
@@ -404,7 +405,7 @@ export const NavigationDrawer = ({ visible, onClose, activeScreen, activeTab, on
                 >
                   <View style={styles.menuItemLeft}>
                     <Ionicons name="person-outline" size={19} color={colors.textPrimary} style={{ marginRight: 12 }} />
-                    <Text style={styles.menuItemText} allowFontScaling={false}>Profile</Text>
+                    <Text style={styles.menuItemText} allowFontScaling={false}>{t('menu.profile')}</Text>
                   </View>
                 </TouchableOpacity>
               )}
@@ -417,7 +418,7 @@ export const NavigationDrawer = ({ visible, onClose, activeScreen, activeTab, on
                 >
                   <View style={styles.menuItemLeft}>
                     <Ionicons name="settings-outline" size={19} color={colors.textPrimary} style={{ marginRight: 12 }} />
-                    <Text style={styles.menuItemText} allowFontScaling={false}>Settings</Text>
+                    <Text style={styles.menuItemText} allowFontScaling={false}>{t('menu.settings')}</Text>
                   </View>
                 </TouchableOpacity>
               )}
@@ -429,7 +430,7 @@ export const NavigationDrawer = ({ visible, onClose, activeScreen, activeTab, on
               >
                 <View style={styles.menuItemLeft}>
                   <Ionicons name="notifications-outline" size={19} color={colors.textPrimary} style={{ marginRight: 12 }} />
-                  <Text style={styles.menuItemText} allowFontScaling={false}>Notifications</Text>
+                  <Text style={styles.menuItemText} allowFontScaling={false}>{t('menu.notifications')}</Text>
                 </View>
               </TouchableOpacity>
 
@@ -442,7 +443,7 @@ export const NavigationDrawer = ({ visible, onClose, activeScreen, activeTab, on
                 activeOpacity={0.8}
               >
                 <Ionicons name="log-out-outline" size={18} color="#ef4444" style={{ marginRight: 8 }} />
-                <Text style={styles.logoutText} allowFontScaling={false}>Log Out</Text>
+                <Text style={styles.logoutText} allowFontScaling={false}>{t('menu.logout')}</Text>
               </TouchableOpacity>
             </ScrollView>
           </View>

@@ -550,7 +550,7 @@ export const ManagerCommunicationScreen = ({ onNavigate, onBack }) => {
                           isMine ? styles.bubbleMine : styles.bubbleTheirs,
                         ]}
                       >
-                        <Text style={[styles.bubbleText, isMine ? styles.textMine : styles.textTheirs]}>
+                        <Text translate="no" style={[styles.bubbleText, isMine ? styles.textMine : styles.textTheirs]}>
                           {m.body || ''}
                         </Text>
                       </View>

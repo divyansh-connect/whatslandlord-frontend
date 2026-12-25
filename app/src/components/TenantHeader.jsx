@@ -1,10 +1,12 @@
 import React from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, Platform } from 'react-native';
+import { useTranslation } from '../i18n';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useThemeColors, theme } from '../theme';
 
 export const TenantHeader = ({ user, onDrawerOpen, onNotifications, onProfile }) => {
+  const { t } = useTranslation();
   const { colors, isDarkMode } = useThemeColors();
   const styles = getStyles(colors, isDarkMode);
   
@@ -28,10 +30,10 @@ export const TenantHeader = ({ user, onDrawerOpen, onNotifications, onProfile })
         
         <View style={styles.titleContainer}>
           <Text style={styles.brandTitle} allowFontScaling={false}>
-            Tenant Portal
+            {t('common.tenantPortal')}
           </Text>
           <Text style={styles.subTitle} allowFontScaling={false}>
-            Resident Home
+            {t('common.residentHome')}
           </Text>
         </View>
       </View>

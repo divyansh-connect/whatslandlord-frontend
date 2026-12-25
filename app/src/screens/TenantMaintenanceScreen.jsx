@@ -934,7 +934,7 @@ export const TenantMaintenanceScreen = ({ onNavigate, onBack }) => {
                                 {m.timestamp || ''}
                               </Text>
                             </View>
-                            <Text style={styles.chatMessageText} allowFontScaling={false}>
+                            <Text translate="no" style={styles.chatMessageText} allowFontScaling={false}>
                               {m.text}
                             </Text>
                           </View>
