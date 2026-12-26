@@ -249,10 +249,12 @@ export const OwnerPropertiesPage: React.FC = () => {
                 <Button size="sm" variant="outline" onClick={() => setSelectedProperty(p)} className="flex-1 md:flex-none text-xs font-bold uppercase h-10 px-5 shadow-xs">
                   {t('owner.ownerProperties.viewDetails')}
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => setDeleteId(p.id)} className="text-rose-500 hover:text-rose-600 hover:bg-rose-500/10 h-10 px-3 rounded-xl flex items-center justify-center" title={t('owner.ownerProperties.deleteProperty')}>
-                  <Trash2 className="w-4 h-4 mr-1 md:mr-0" />
-                  <span className="md:hidden text-xs font-bold">Delete</span>
-                </Button>
+                {false && (
+                  <Button size="sm" variant="ghost" onClick={() => setDeleteId(p.id)} className="text-rose-500 hover:text-rose-600 hover:bg-rose-500/10 h-10 px-3 rounded-xl flex items-center justify-center" title={t('owner.ownerProperties.deleteProperty')}>
+                    <Trash2 className="w-4 h-4 mr-1 md:mr-0" />
+                    <span className="md:hidden text-xs font-bold">Delete</span>
+                  </Button>
+                )}
               </div>
             </Card>
           );

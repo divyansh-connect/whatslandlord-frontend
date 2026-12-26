@@ -150,65 +150,69 @@ export const StaffProfilePage: React.FC = () => {
               </p>
             </div>
 
-            {/* Availability Toggle */}
-            <div className="w-full pt-4 border-t border-border/40 flex flex-col items-center space-y-2">
-              <div className="flex items-center justify-between w-full px-2 text-xs font-bold">
-                <span className="text-muted-foreground">{t('staffProfilePage.dutyStatus')}</span>
-                <span className={isAvailable ? 'text-emerald-500' : 'text-rose-500'}>
-                  {isAvailable ? t('staffProfilePage.onDuty') : t('staffProfilePage.offDuty')}
-                </span>
+            {/* Availability Toggle (Hidden in UI) */}
+            {false && (
+              <div className="w-full pt-4 border-t border-border/40 flex flex-col items-center space-y-2">
+                <div className="flex items-center justify-between w-full px-2 text-xs font-bold">
+                  <span className="text-muted-foreground">{t('staffProfilePage.dutyStatus')}</span>
+                  <span className={isAvailable ? 'text-emerald-500' : 'text-rose-500'}>
+                    {isAvailable ? t('staffProfilePage.onDuty') : t('staffProfilePage.offDuty')}
+                  </span>
+                </div>
+                <Button
+                  size="sm"
+                  disabled={toggleDutyMutation.isPending}
+                  onClick={() => toggleDutyMutation.mutate(!isAvailable)}
+                  className={`w-full flex items-center justify-center gap-2 rounded-xl h-10 font-bold transition-all ${
+                    isAvailable 
+                      ? 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/20' 
+                      : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-500 border border-emerald-500/20'
+                  }`}
+                >
+                  {toggleDutyMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Power className="w-4 h-4" />}
+                  {isAvailable ? t('staffProfilePage.clockOut') : t('staffProfilePage.clockIn')}
+                </Button>
               </div>
-              <Button
-                size="sm"
-                disabled={toggleDutyMutation.isPending}
-                onClick={() => toggleDutyMutation.mutate(!isAvailable)}
-                className={`w-full flex items-center justify-center gap-2 rounded-xl h-10 font-bold transition-all ${
-                  isAvailable 
-                    ? 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/20' 
-                    : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-500 border border-emerald-500/20'
-                }`}
-              >
-                {toggleDutyMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Power className="w-4 h-4" />}
-                {isAvailable ? t('staffProfilePage.clockOut') : t('staffProfilePage.clockIn')}
-              </Button>
-            </div>
+            )}
           </Card>
         </div>
 
         {/* Right Cards - Work Stats & Professional Credentials */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Work Statistics Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <Card className="p-5 border bg-gradient-to-br from-emerald-500/5 to-emerald-500/10 flex items-center space-x-4">
-              <div className="p-3 rounded-xl bg-emerald-500/10 text-emerald-500">
-                <CheckCircle2 className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="text-[10px] font-extrabold text-muted-foreground uppercase tracking-wider">{t('staffProfilePage.completedJobs')}</p>
-                <p className="text-xl font-black mt-0.5">{profile.completedJobs || 142}</p>
-              </div>
-            </Card>
+          {/* Work Statistics Grid (Hidden in UI) */}
+          {false && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <Card className="p-5 border bg-gradient-to-br from-emerald-500/5 to-emerald-500/10 flex items-center space-x-4">
+                <div className="p-3 rounded-xl bg-emerald-500/10 text-emerald-500">
+                  <CheckCircle2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-[10px] font-extrabold text-muted-foreground uppercase tracking-wider">{t('staffProfilePage.completedJobs')}</p>
+                  <p className="text-xl font-black mt-0.5">{profile.completedJobs || 142}</p>
+                </div>
+              </Card>
 
-            <Card className="p-5 border bg-gradient-to-br from-blue-500/5 to-blue-500/10 flex items-center space-x-4">
-              <div className="p-3 rounded-xl bg-blue-500/10 text-blue-500">
-                <Clock className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="text-[10px] font-extrabold text-muted-foreground uppercase tracking-wider">{t('staffProfilePage.avgResponseTime')}</p>
-                <p className="text-xl font-black mt-0.5">{profile.avgResponseTime || '38 Min'}</p>
-              </div>
-            </Card>
+              <Card className="p-5 border bg-gradient-to-br from-blue-500/5 to-blue-500/10 flex items-center space-x-4">
+                <div className="p-3 rounded-xl bg-blue-500/10 text-blue-500">
+                  <Clock className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-[10px] font-extrabold text-muted-foreground uppercase tracking-wider">{t('staffProfilePage.avgResponseTime')}</p>
+                  <p className="text-xl font-black mt-0.5">{profile.avgResponseTime || '38 Min'}</p>
+                </div>
+              </Card>
 
-            <Card className="p-5 border bg-gradient-to-br from-amber-500/5 to-amber-500/10 flex items-center space-x-4">
-              <div className="p-3 rounded-xl bg-amber-500/10 text-amber-500">
-                <Star className="w-5 h-5 fill-amber-500" />
-              </div>
-              <div>
-                <p className="text-[10px] font-extrabold text-muted-foreground uppercase tracking-wider">{t('staffProfilePage.customerRating')}</p>
-                <p className="text-xl font-black mt-0.5">{profile.customerRating || '4.92 / 5.0'}</p>
-              </div>
-            </Card>
-          </div>
+              <Card className="p-5 border bg-gradient-to-br from-amber-500/5 to-amber-500/10 flex items-center space-x-4">
+                <div className="p-3 rounded-xl bg-amber-500/10 text-amber-500">
+                  <Star className="w-5 h-5 fill-amber-500" />
+                </div>
+                <div>
+                  <p className="text-[10px] font-extrabold text-muted-foreground uppercase tracking-wider">{t('staffProfilePage.customerRating')}</p>
+                  <p className="text-xl font-black mt-0.5">{profile.customerRating || '4.92 / 5.0'}</p>
+                </div>
+              </Card>
+            </div>
+          )}
 
           {/* Account & Details Card with Integrated Edit & Password Reset Options */}
           <Card className="p-6 border bg-card space-y-6">

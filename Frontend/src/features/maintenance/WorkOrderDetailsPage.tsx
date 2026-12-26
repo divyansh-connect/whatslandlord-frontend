@@ -259,8 +259,9 @@ export const WorkOrderDetailsPage: React.FC = () => {
 
         {/* INVOICES */}
         <TabsContent value="invoices" className="mt-4 space-y-6">
-          {/* ADVANCE PAYMENT LEDGER */}
-          <Card className="p-6 border bg-card space-y-4">
+          {/* ADVANCE PAYMENT LEDGER (Hidden in UI) */}
+          {false && (
+            <Card className="p-6 border bg-card space-y-4">
             <div className="flex justify-between items-center border-b pb-2">
               <h3 className="text-sm font-extrabold uppercase">Advance Payment Ledger</h3>
               {!wo.advancePaymentAmount && wo.status !== 'Completed' && wo.status !== 'Closed' && (
@@ -315,7 +316,8 @@ export const WorkOrderDetailsPage: React.FC = () => {
             ) : (
               <p className="text-xs text-muted-foreground italic font-semibold">No advance payment has been issued for this work order.</p>
             )}
-          </Card>
+            </Card>
+          )}
 
           {/* LINKED VENDOR INVOICES */}
           <Card className="p-6 border bg-card space-y-4">

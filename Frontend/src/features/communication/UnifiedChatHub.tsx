@@ -232,10 +232,10 @@ export const UnifiedChatHub: React.FC = () => {
         }}
       />
 
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 border border-border bg-card rounded-2xl overflow-hidden shadow-xs">
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 border border-border bg-card rounded-2xl overflow-hidden shadow-xs">
         
         {/* LEFT COLUMN: CONVERSATION LIST (4 cols) */}
-        <div className="lg:col-span-4 border-r border-border flex flex-col bg-card/60">
+        <div className="lg:col-span-4 min-h-0 border-r border-border flex flex-col bg-card/60 overflow-hidden">
           
           {/* Search & Filters */}
           <div className="p-3.5 border-b border-border space-y-2.5 shrink-0">
@@ -269,7 +269,7 @@ export const UnifiedChatHub: React.FC = () => {
           </div>
 
           {/* Threads List */}
-          <div className="flex-1 overflow-y-auto divide-y divide-border/40">
+          <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-border/40">
             {loadConvs ? (
               <div className="p-4 space-y-3">
                 <LoadingSkeleton type="table" />
@@ -331,7 +331,7 @@ export const UnifiedChatHub: React.FC = () => {
         </div>
 
         {/* RIGHT COLUMN: ACTIVE CONVERSATION THREAD (8 cols) */}
-        <div className="lg:col-span-8 flex flex-col bg-card h-full">
+        <div className="lg:col-span-8 min-h-0 flex flex-col bg-card h-full overflow-hidden">
           {activeConversation ? (
             <>
               {/* Active Header */}
