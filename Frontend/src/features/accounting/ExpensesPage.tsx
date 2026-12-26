@@ -263,30 +263,7 @@ export const ExpensesPage: React.FC = () => {
       cell: ({ row }) => {
         return (
           <div className="flex items-center space-x-2">
-            {row.original.status === 'Pending Approval' ? (
-              <div className="flex space-x-1">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => approveMutation.mutate(row.original.id)}
-                  className="text-emerald-500 hover:bg-emerald-500/10 h-8 w-8"
-                  title="Approve Expense"
-                >
-                  <Check className="w-4 h-4" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => rejectMutation.mutate(row.original.id)}
-                  className="text-rose-500 hover:bg-rose-500/10 h-8 w-8"
-                  title="Reject Expense"
-                >
-                  <X className="w-4 h-4" />
-                </Button>
-              </div>
-            ) : (
-              <span className="text-xs text-muted-foreground font-semibold">Audited</span>
-            )}
+            <span className="text-xs text-muted-foreground font-semibold">Audited</span>
             <Button
               variant="ghost"
               size="icon"
