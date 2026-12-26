@@ -492,7 +492,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       >
         {/* Brand Header */}
         <div className="h-16 flex items-center justify-between px-4 border-b border-border/60 shrink-0">
-          <div className="flex items-center space-x-3 overflow-hidden">
+          <div className={clsx('flex items-center space-x-2.5 overflow-hidden', !isSidebarOpen && 'mx-auto space-x-0')}>
+            <img
+              src="/icon.png"
+              alt="WhatsLandlord"
+              className="w-8 h-8 rounded-lg object-cover shrink-0 shadow-xs"
+            />
             {isSidebarOpen && (
               <span className="font-extrabold text-lg tracking-tight whitespace-nowrap text-foreground">
                 WhatsLandlord
@@ -599,7 +604,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {/* Drawer content */}
           <div className="relative flex flex-col w-72 max-w-xs bg-card border-r border-border p-4 animate-in slide-in-from-left duration-200">
             <div className="flex items-center justify-between pb-4 border-b border-border mb-4">
-              <div className="flex items-center space-x-2">
+              <div className="flex items-center space-x-2.5">
+                <img
+                  src="/icon.png"
+                  alt="WhatsLandlord"
+                  className="w-7 h-7 rounded-lg object-cover shrink-0"
+                />
                 <span className="font-extrabold text-base">WhatsLandlord</span>
               </div>
               <Button variant="ghost" size="icon" onClick={() => setIsMobileOpen(false)}>

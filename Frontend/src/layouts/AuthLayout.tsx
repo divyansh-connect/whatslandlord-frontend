@@ -71,6 +71,11 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children }) => {
         <div className="w-full max-w-md relative z-10 space-y-6 sm:space-y-8 animate-fade-in">
           {/* Logo and Brand Heading */}
           <div className="text-center flex flex-col items-center">
+            <img
+              src="/icon.png"
+              alt="WhatsLandlord"
+              className="w-14 h-14 rounded-2xl object-cover shadow-md mb-3"
+            />
             <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
               WhatsLandlord
             </h2>
