@@ -242,42 +242,42 @@ export const TenantMessagesScreen = ({ onNavigate, onBack }) => {
 
         {/* SUB TABS: Direct Chat | Notices & Bulletins (Notices hidden for now) */}
         {false && (
-        <View style={styles.tabBar}>
-          <TouchableOpacity
-            style={[styles.tabBtn, activeView === 'chat' && styles.tabBtnActive]}
-            onPress={() => setActiveView('chat')}
-            activeOpacity={0.8}
-          >
-            <Ionicons
-              name={activeView === 'chat' ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline'}
-              size={15}
-              color={activeView === 'chat' ? '#38bdf8' : '#94a3b8'}
-              style={{ marginRight: 6 }}
-            />
-            <Text style={[styles.tabBtnText, activeView === 'chat' && styles.tabBtnTextActive]}>
-              1-to-1 Chat
-            </Text>
-          </TouchableOpacity>
+          <View style={styles.tabBar}>
+            <TouchableOpacity
+              style={[styles.tabBtn, activeView === 'chat' && styles.tabBtnActive]}
+              onPress={() => setActiveView('chat')}
+              activeOpacity={0.8}
+            >
+              <Ionicons
+                name={activeView === 'chat' ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline'}
+                size={15}
+                color={activeView === 'chat' ? '#38bdf8' : '#94a3b8'}
+                style={{ marginRight: 6 }}
+              />
+              <Text style={[styles.tabBtnText, activeView === 'chat' && styles.tabBtnTextActive]}>
+                1-to-1 Chat
+              </Text>
+            </TouchableOpacity>
 
-          <TouchableOpacity
-            style={[styles.tabBtn, activeView === 'notices' && styles.tabBtnActive]}
-            onPress={() => {
-              setActiveView('notices');
-              if (announcements.length === 0) fetchAnnouncements();
-            }}
-            activeOpacity={0.8}
-          >
-            <Ionicons
-              name={activeView === 'notices' ? 'megaphone' : 'megaphone-outline'}
-              size={15}
-              color={activeView === 'notices' ? '#38bdf8' : '#94a3b8'}
-              style={{ marginRight: 6 }}
-            />
-            <Text style={[styles.tabBtnText, activeView === 'notices' && styles.tabBtnTextActive]}>
-              Notices ({announcements.length})
-            </Text>
-          </TouchableOpacity>
-        </View>
+            <TouchableOpacity
+              style={[styles.tabBtn, activeView === 'notices' && styles.tabBtnActive]}
+              onPress={() => {
+                setActiveView('notices');
+                if (announcements.length === 0) fetchAnnouncements();
+              }}
+              activeOpacity={0.8}
+            >
+              <Ionicons
+                name={activeView === 'notices' ? 'megaphone' : 'megaphone-outline'}
+                size={15}
+                color={activeView === 'notices' ? '#38bdf8' : '#94a3b8'}
+                style={{ marginRight: 6 }}
+              />
+              <Text style={[styles.tabBtnText, activeView === 'notices' && styles.tabBtnTextActive]}>
+                Notices ({announcements.length})
+              </Text>
+            </TouchableOpacity>
+          </View>
         )}
       </View>
 

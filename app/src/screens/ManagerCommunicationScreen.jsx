@@ -419,8 +419,8 @@ export const ManagerCommunicationScreen = ({ onNavigate, onBack }) => {
           )}
         </View>
 
-        {/* 2 MAIN TABS: Messages | Notices (Only shown when not in active chat) */}
-        {activeConversation === null && (
+        {/* Announcements/Notices tab hidden to match Web sidebar */}
+        {false && activeConversation === null && (
           <View style={styles.tabBarRow}>
             {[
               { id: 'inbox', label: '1-to-1 Messages', icon: 'chatbubbles' },
