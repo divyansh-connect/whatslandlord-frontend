@@ -29,6 +29,7 @@ export const NewLeasePage: React.FC = () => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [success, setSuccess] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   // Queries
   const { data: properties = [] } = useQuery({ queryKey: ['properties'], queryFn: () => api.property.getAll() });
@@ -41,13 +42,25 @@ export const NewLeasePage: React.FC = () => {
     [tenants, leases]
   );
 
+  const busyUnitIds = React.useMemo(() => {
+    const busy = new Set<string>();
+    (leases || []).forEach((l: any) => {
+      const st = String(l.status || '').toLowerCase().replace(/[\s_-]+/g, '');
+      if (l.unitId && (st === 'active' || st === 'pendingmovein')) {
+        busy.add(l.unitId);
+      }
+    });
+    return busy;
+  }, [leases]);
+
   const leaseFormSchema = React.useMemo(() => {
     return leaseFormSchemaBase.superRefine((data, ctx) => {
       const selectedUnit = units.find((u) => u.id === data.unitId);
-      if (selectedUnit && selectedUnit.status?.toLowerCase() === 'occupied') {
+      const isOccupied = selectedUnit && (String(selectedUnit.status || '').toLowerCase() !== 'vacant' || busyUnitIds.has(selectedUnit.id));
+      if (isOccupied) {
         ctx.addIssue({
           code: zod.ZodIssueCode.custom,
-          message: 'Already occupied cannot create lease again',
+          message: 'This unit already has an active or pending lease. Terminate and complete Move-Out first.',
           path: ['unitId'],
         });
       }
@@ -121,6 +134,7 @@ export const NewLeasePage: React.FC = () => {
       });
     },
     onSuccess: () => {
+      setSubmitError(null);
       queryClient.invalidateQueries({ queryKey: ['leases'] });
       queryClient.invalidateQueries({ queryKey: ['units'] });
       queryClient.invalidateQueries({ queryKey: ['moveIns'] });
@@ -128,6 +142,8 @@ export const NewLeasePage: React.FC = () => {
       setTimeout(() => navigate({ to: '/leasing/move-in' }), 1500);
     },
     onError: (err: any) => {
+      const msg = err?.response?.data?.error?.message || err?.message || 'Failed to create lease.';
+      setSubmitError(msg);
       mapBackendErrors(err, setError);
     }
   });
@@ -156,10 +172,17 @@ export const NewLeasePage: React.FC = () => {
           </div>
         )}
 
-        {selectedUnit && selectedUnit.status?.toLowerCase() === 'occupied' && (
+        {submitError && (
+          <div className="bg-rose-500/10 border border-rose-500/20 text-rose-500 p-4 rounded-xl text-xs font-bold mb-6 flex items-center space-x-2">
+            <span className="text-base">⚠️</span>
+            <span>{submitError}</span>
+          </div>
+        )}
+
+        {selectedUnit && (String(selectedUnit.status || '').toLowerCase() !== 'vacant' || busyUnitIds.has(selectedUnit.id)) && (
           <div className="bg-amber-500/10 border border-amber-500/20 text-amber-500 p-4 rounded-xl text-xs font-semibold mb-6 flex items-center space-x-2">
             <span className="text-base">⚠️</span>
-            <span>This unit is currently Occupied. To create a new lease, please complete the Move-Out / Lease End of the current tenant first.</span>
+            <span>This unit already has an active or pending lease (or is not Vacant). Please terminate and complete Move-Out first.</span>
           </div>
         )}
 
@@ -183,10 +206,13 @@ export const NewLeasePage: React.FC = () => {
               <Select {...register('unitId')} disabled={!selectedPropertyId}>
                 <option value="">Select Unit...</option>
                 {availableUnits.map((u) => {
-                  const isOccupied = u.status?.toLowerCase() === 'occupied';
+                  const isBusy = String(u.status || '').toLowerCase() !== 'vacant' || busyUnitIds.has(u.id);
+                  const reason = busyUnitIds.has(u.id) && String(u.status || '').toLowerCase() === 'vacant'
+                    ? 'Pending Move-In'
+                    : u.status;
                   return (
-                    <option key={u.id} value={u.id} disabled={isOccupied}>
-                      Unit {u.unitNumber} - {u.status} ({u.bedrooms}B / {u.bathrooms}Ba){isOccupied ? ' - Already occupied cannot create lease again' : ''}
+                    <option key={u.id} value={u.id} disabled={isBusy}>
+                      Unit {u.unitNumber} - {reason} ({u.bedrooms}B / {u.bathrooms}Ba){isBusy ? ' - Unavailable' : ''}
                     </option>
                   );
                 })}

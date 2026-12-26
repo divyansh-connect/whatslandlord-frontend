@@ -39,8 +39,21 @@ export const RequestScreeningModal: React.FC<RequestScreeningModalProps> = ({ op
   // Show all units for the selected property with status indicator
   const propertyUnits = units.filter((u: any) => u.propertyId === propertyId);
 
+  const busyUnitIds = React.useMemo(() => {
+    const busy = new Set<string>();
+    (leases || []).forEach((l: any) => {
+      const st = String(l.status || '').toLowerCase().replace(/[\s_-]+/g, '');
+      if (l.unitId && (st === 'active' || st === 'pendingmovein')) {
+        busy.add(l.unitId);
+      }
+    });
+    return busy;
+  }, [leases]);
+
   const selectedUnitObj = units.find((u: any) => u.id === unitId);
-  const isSelectedUnitOccupied = selectedUnitObj ? (selectedUnitObj.status && selectedUnitObj.status !== 'Vacant') : false;
+  const isSelectedUnitOccupied = selectedUnitObj
+    ? (String(selectedUnitObj.status || '').toLowerCase() !== 'vacant' || busyUnitIds.has(selectedUnitObj.id))
+    : false;
 
   const requestMutation = useMutation({
     mutationFn: () => {
@@ -200,10 +213,13 @@ export const RequestScreeningModal: React.FC<RequestScreeningModalProps> = ({ op
               <Select value={unitId} onChange={(e) => setUnitId(e.target.value)} disabled={!propertyId} required>
                 <option value="">Choose Unit...</option>
                 {propertyUnits.map((u: any) => {
-                  const isOccupied = u.status && u.status !== 'Vacant';
+                  const isBusy = String(u.status || '').toLowerCase() !== 'vacant' || busyUnitIds.has(u.id);
+                  const statusLabel = busyUnitIds.has(u.id) && String(u.status || '').toLowerCase() === 'vacant'
+                    ? 'Pending Move-In'
+                    : u.status;
                   return (
-                    <option key={u.id} value={u.id} disabled={isOccupied}>
-                      Unit {u.unitNumber} {u.status ? `(${u.status})` : ''}
+                    <option key={u.id} value={u.id} disabled={isBusy}>
+                      Unit {u.unitNumber} {statusLabel ? `(${statusLabel})` : ''}
                     </option>
                   );
                 })}
