@@ -363,17 +363,22 @@ export const LeadsScreen = ({ onNavigate, onBack, initialTab = 'leads', targetLe
   // Fetch dropdown helper choices
   const fetchOptions = async () => {
     try {
-      const [props, unts, tnts] = await Promise.all([
+      const [props, unts, tnts, lss] = await Promise.all([
         apiClient.get('/properties', logout, refreshAccessToken).catch(() => null),
         apiClient.get('/units', logout, refreshAccessToken).catch(() => null),
         apiClient.get('/tenants', logout, refreshAccessToken).catch(() => null),
+        apiClient.get('/leases', logout, refreshAccessToken).catch(() => null),
       ]);
       const pData = Array.isArray(props) ? props : (Array.isArray(props?.data) ? props.data : (Array.isArray(props?.properties) ? props.properties : []));
       const uData = Array.isArray(unts) ? unts : (Array.isArray(unts?.data) ? unts.data : (Array.isArray(unts?.units) ? unts.units : []));
       const tData = Array.isArray(tnts) ? tnts : (Array.isArray(tnts?.data) ? tnts.data : (Array.isArray(tnts?.tenants) ? tnts.tenants : []));
+      const lData = Array.isArray(lss) ? lss : (Array.isArray(lss?.data) ? lss.data : (Array.isArray(lss?.leases) ? lss.leases : []));
       setProperties(pData);
       setUnits(uData);
       setTenants(tData);
+      if (lData.length > 0) {
+        setLeasesList(lData);
+      }
     } catch (e) {
       console.log('Failed loading selections:', e.message);
     }
@@ -2232,13 +2237,19 @@ export const LeadsScreen = ({ onNavigate, onBack, initialTab = 'leads', targetLe
         }));
       case 'unit': {
         const currentPropId = recordScreeningOpen ? screenPropertyId : leasePropertyId;
+        const busyUnitIds = new Set();
+        (leasesList || []).forEach((l) => {
+          const st = String(l.status || '').toLowerCase().replace(/[\s_-]+/g, '');
+          if (l.unitId && (st === 'active' || st === 'pendingmovein')) busyUnitIds.add(l.unitId);
+        });
         const filteredUnits = currentPropId
           ? units.filter(u => u.propertyId === currentPropId || u.property_id === currentPropId || u.property?.id === currentPropId)
           : units;
         return filteredUnits.map(u => {
-          const isOccupied = u.status?.toLowerCase() === 'occupied' || Boolean(u.isOccupied);
-          const statusText = u.status || (isOccupied ? 'Occupied' : 'Vacant');
-          const occupiedWarning = isOccupied ? ' (Occupied)' : ' (Vacant)';
+          const hasLease = busyUnitIds.has(u.id);
+          const isOccupied = String(u.status || '').toLowerCase() !== 'vacant' || Boolean(u.isOccupied) || hasLease;
+          const statusText = hasLease && String(u.status || '').toLowerCase() === 'vacant' ? 'Pending Move-In' : (u.status || (isOccupied ? 'Occupied' : 'Vacant'));
+          const occupiedWarning = isOccupied ? ` (${statusText})` : ' (Vacant)';
           return {
             value: u.id,
             disabled: isOccupied,
@@ -2248,14 +2259,20 @@ export const LeadsScreen = ({ onNavigate, onBack, initialTab = 'leads', targetLe
         });
       }
       case 'leaseUnit': {
+        const busyUnitIds = new Set();
+        (leasesList || []).forEach((l) => {
+          const st = String(l.status || '').toLowerCase().replace(/[\s_-]+/g, '');
+          if (l.unitId && (st === 'active' || st === 'pendingmovein')) busyUnitIds.add(l.unitId);
+        });
         const propUnits = leasePropertyId
           ? units.filter(u => u.propertyId === leasePropertyId || u.property_id === leasePropertyId || u.property?.id === leasePropertyId)
           : units;
         return propUnits.map(u => {
-          const isOccupied = u.status?.toLowerCase() === 'occupied' || Boolean(u.isOccupied);
-          const statusText = u.status || (isOccupied ? 'Occupied' : 'Vacant');
+          const hasLease = busyUnitIds.has(u.id);
+          const isOccupied = String(u.status || '').toLowerCase() !== 'vacant' || Boolean(u.isOccupied) || hasLease;
+          const statusText = hasLease && String(u.status || '').toLowerCase() === 'vacant' ? 'Pending Move-In' : (u.status || (isOccupied ? 'Occupied' : 'Vacant'));
           const bedBath = (u.bedrooms || u.bathrooms) ? ` (${u.bedrooms || 0}B / ${u.bathrooms || 0}Ba)` : '';
-          const occupiedWarning = isOccupied ? ' - Already occupied cannot create lease again' : '';
+          const occupiedWarning = isOccupied ? ' - Unavailable (active/pending lease)' : '';
           return {
             value: u.id,
             disabled: isOccupied,
@@ -2318,7 +2335,6 @@ export const LeadsScreen = ({ onNavigate, onBack, initialTab = 'leads', targetLe
           value: t.id,
           label: `${t.name || `${t.firstName || ''} ${t.lastName || ''}`.trim() || `Applicant #${t.id}`} (${t.email || 'Resident'})`.trim(),
         }));
-        list.unshift({ value: 'custom_walkin', label: '+ Enter Custom Walk-in Applicant' });
         return list;
       }
       case 'paymentResp':
@@ -2359,8 +2375,12 @@ export const LeadsScreen = ({ onNavigate, onBack, initialTab = 'leads', targetLe
     }
     if (activePicker === 'unit') {
       const chosenUnit = units.find(u => u.id === val);
-      if (chosenUnit?.status?.toLowerCase() === 'occupied' || chosenUnit?.isOccupied) {
-        Alert.alert('Unit Occupied', 'Unit is currently occupied. Screening requests are disabled for occupied units.');
+      const hasBusyLease = (leasesList || []).some((l) => {
+        const st = String(l.status || '').toLowerCase().replace(/[\s_-]+/g, '');
+        return l.unitId === val && (st === 'active' || st === 'pendingmovein');
+      });
+      if (String(chosenUnit?.status || '').toLowerCase() !== 'vacant' || chosenUnit?.isOccupied || hasBusyLease) {
+        Alert.alert('Unit Unavailable', 'This unit already has an active or pending lease (or is not Vacant). Screening requests are disabled for unavailable units.');
         return;
       }
       if (recordScreeningOpen) setScreenUnitId(val);
@@ -2368,9 +2388,13 @@ export const LeadsScreen = ({ onNavigate, onBack, initialTab = 'leads', targetLe
     }
     if (activePicker === 'leaseUnit') {
       const chosenUnit = units.find(u => u.id === val);
-      if (chosenUnit?.status?.toLowerCase() === 'occupied' || chosenUnit?.isOccupied) {
-        setLeaseErrors({ unitId: 'Already occupied cannot create lease again' });
-        Alert.alert('Unit Occupied', 'Already occupied cannot create lease again');
+      const hasBusyLease = (leasesList || []).some((l) => {
+        const st = String(l.status || '').toLowerCase().replace(/[\s_-]+/g, '');
+        return l.unitId === val && (st === 'active' || st === 'pendingmovein');
+      });
+      if (String(chosenUnit?.status || '').toLowerCase() !== 'vacant' || chosenUnit?.isOccupied || hasBusyLease) {
+        setLeaseErrors({ unitId: 'This unit already has an active or pending lease. Terminate and complete Move-Out first.' });
+        Alert.alert('Unit Unavailable', 'This unit already has an active or pending lease. Terminate and complete Move-Out first.');
         return;
       }
       setLeaseUnitId(val);
@@ -5328,8 +5352,8 @@ export const LeadsScreen = ({ onNavigate, onBack, initialTab = 'leads', targetLe
                   ) : (
                     /* --- MOVE OUT WORKFLOW CONTROLS (Damage assessment & deposit refund) --- */
                     <View>
-                      {/* MOVE OUT INSPECTION CARD (matching Web 1:1 Parity) */}
-                      {Boolean(selectedWorkflowItem?.latestInspection || (selectedWorkflowItem?.inspections && selectedWorkflowItem.inspections.length > 0) || (selectedWorkflowItem?.workflowStatus && selectedWorkflowItem.workflowStatus.toUpperCase() !== 'SCHEDULED')) && (
+                      {/* MOVE OUT INSPECTION CARD (matching Web 1:1 Parity; hidden when CANCELLED) */}
+                      {selectedWorkflowItem?.workflowStatus?.toUpperCase() !== 'CANCELLED' && Boolean(selectedWorkflowItem?.latestInspection || (selectedWorkflowItem?.inspections && selectedWorkflowItem.inspections.length > 0) || (selectedWorkflowItem?.workflowStatus && selectedWorkflowItem.workflowStatus.toUpperCase() !== 'SCHEDULED')) && (
                         <View style={{ backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 14, padding: 14, marginBottom: 14 }}>
                           <Text style={[styles.formLabel, { marginTop: 0, color: '#38bdf8' }]} allowFontScaling={false}>MOVE OUT INSPECTION</Text>
                           
@@ -5659,6 +5683,21 @@ export const LeadsScreen = ({ onNavigate, onBack, initialTab = 'leads', targetLe
                             >
                               <Text style={[styles.smallActionText, { color: '#38bdf8' }]} allowFontScaling={false}>View Inspection Checklist</Text>
                             </TouchableOpacity>
+                          ) : null}
+                        </View>
+                      )}
+
+                      {/* Case E: Cancelled */}
+                      {selectedWorkflowItem.workflowStatus?.toUpperCase() === 'CANCELLED' && (
+                        <View style={{ marginTop: 8, alignItems: 'center', paddingVertical: 18, paddingHorizontal: 14, borderRadius: 12, backgroundColor: 'rgba(244, 63, 94, 0.08)', borderWidth: 1, borderColor: 'rgba(244, 63, 94, 0.25)' }}>
+                          <Ionicons name="ban-outline" size={38} color="#f43f5e" style={{ marginBottom: 6 }} />
+                          <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#f43f5e', letterSpacing: 0.4 }} allowFontScaling={false}>
+                            WORKFLOW CANCELLED
+                          </Text>
+                          {(selectedWorkflowItem.cancelReason || selectedWorkflowItem.notes) ? (
+                            <Text style={{ fontSize: 11.5, color: colors.textSecondary, textAlign: 'center', marginTop: 4, fontStyle: 'italic' }} allowFontScaling={false}>
+                              {selectedWorkflowItem.cancelReason ? `Reason: ${selectedWorkflowItem.cancelReason}` : selectedWorkflowItem.notes}
+                            </Text>
                           ) : null}
                         </View>
                       )}

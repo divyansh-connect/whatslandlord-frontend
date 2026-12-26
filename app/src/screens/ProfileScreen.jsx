@@ -601,23 +601,65 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
             />
           </View>
 
-          <View style={{ backgroundColor: colors.cardBg, borderColor: colors.cardBorder, width: '100%', padding: 18, borderRadius: 16, borderWidth: 1, marginTop: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 }}>
+          <View style={{ backgroundColor: colors.cardBg, borderColor: colors.cardBorder, width: '100%', padding: 18, borderRadius: 16, borderWidth: 1, marginTop: 16, gap: 10 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <Ionicons name="globe-outline" size={20} color="#38bdf8" />
               <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '700' }} allowFontScaling={false}>{t('profile.appLanguage')}</Text>
             </View>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {LANGUAGES.map((opt) => (
-                <TouchableOpacity
-                  key={opt.code}
-                  onPress={() => handleSelectLanguage(opt.code)}
-                  style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, borderWidth: 1, borderColor: language === opt.code ? '#38bdf8' : colors.cardBorder, backgroundColor: language === opt.code ? 'rgba(56, 189, 248, 0.15)' : 'transparent' }}
-                  activeOpacity={0.8}
-                >
-                  <Text style={{ color: language === opt.code ? '#38bdf8' : colors.textSecondary, fontSize: 12, fontWeight: '700' }} allowFontScaling={false} translate="no">{opt.label}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
+
+            <TouchableOpacity
+              style={[
+                styles.formPickerSelector,
+                {
+                  backgroundColor: colors.inputBg,
+                  borderColor: isLanguageDropdownOpen ? '#38bdf8' : colors.inputBorder,
+                },
+              ]}
+              onPress={() => setIsLanguageDropdownOpen(!isLanguageDropdownOpen)}
+              activeOpacity={0.8}
+            >
+              <Text style={{ color: colors.textPrimary, fontSize: 13.5, fontWeight: '700' }} allowFontScaling={false} translate="no">
+                {LANGUAGES.find((l) => l.code === language)?.label || 'English'}
+              </Text>
+              <Ionicons
+                name={isLanguageDropdownOpen ? 'chevron-up' : 'chevron-down'}
+                size={18}
+                color={colors.textSecondary}
+              />
+            </TouchableOpacity>
+
+            {isLanguageDropdownOpen && (
+              <View style={{ backgroundColor: colors.inputBg, borderColor: colors.cardBorder, borderWidth: 1, borderRadius: 12, overflow: 'hidden' }}>
+                {LANGUAGES.map((opt, idx) => {
+                  const isSelected = language === opt.code;
+                  return (
+                    <TouchableOpacity
+                      key={opt.code}
+                      onPress={() => {
+                        handleSelectLanguage(opt.code);
+                        setIsLanguageDropdownOpen(false);
+                      }}
+                      activeOpacity={0.8}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        paddingHorizontal: 14,
+                        paddingVertical: 12,
+                        borderTopWidth: idx === 0 ? 0 : 1,
+                        borderTopColor: colors.cardBorder,
+                        backgroundColor: isSelected ? 'rgba(56, 189, 248, 0.12)' : 'transparent',
+                      }}
+                    >
+                      <Text style={{ color: isSelected ? '#38bdf8' : colors.textPrimary, fontSize: 13, fontWeight: isSelected ? '800' : '600' }} allowFontScaling={false} translate="no">
+                        {opt.label}
+                      </Text>
+                      {isSelected && <Ionicons name="checkmark" size={16} color="#38bdf8" />}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
           </View>
 
           <TouchableOpacity 
