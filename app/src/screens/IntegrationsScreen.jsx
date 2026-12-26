@@ -42,30 +42,6 @@ export const IntegrationsScreen = ({ onNavigate, onBack }) => {
 
   const DEFAULT_LIST = [
     {
-      id: 'int-twilio',
-      name: 'Twilio SMS',
-      provider: 'TWILIO',
-      category: 'Communications',
-      description: 'Configure Twilio to send tenant notices, announcements, and booking alerts via SMS.',
-      logo: '💬',
-      status: 'Inactive',
-      accountSid: '',
-      senderId: '',
-      hasToken: false,
-    },
-    {
-      id: 'int-whatsapp',
-      name: 'WhatsApp Business (Meta API)',
-      provider: 'WHATSAPP',
-      category: 'Communications',
-      description: 'Configure Meta Cloud API to broadcast automated messages directly to tenant WhatsApp accounts.',
-      logo: '📱',
-      status: 'Inactive',
-      accountSid: '',
-      senderId: '',
-      hasToken: false,
-    },
-    {
       id: 'int-stripe',
       name: 'Stripe Payments',
       provider: 'STRIPE',
@@ -105,7 +81,7 @@ export const IntegrationsScreen = ({ onNavigate, onBack }) => {
 
   const mergedIntegrations = React.useMemo(() => {
     const list = Array.isArray(dbIntegrations) && dbIntegrations.length > 0 ? [...dbIntegrations] : DEFAULT_LIST;
-    return list.filter((i) => i.provider !== 'SENDGRID');
+    return list.filter((i) => i.provider !== 'SENDGRID' && i.provider !== 'TWILIO' && i.provider !== 'WHATSAPP');
   }, [dbIntegrations]);
 
   const fetchIntegrations = async (silent = false) => {

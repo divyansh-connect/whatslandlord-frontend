@@ -341,30 +341,6 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
   // Tab 8: Integrations Marketplace States matching Web IntegrationsPage.tsx
   const [integrationsList, setIntegrationsList] = useState([
     {
-      id: 'int-twilio',
-      name: 'Twilio SMS',
-      provider: 'TWILIO',
-      category: 'Communications',
-      description: 'Configure Twilio to send tenant notices, announcements, and booking alerts via SMS.',
-      logo: '💬',
-      status: 'Inactive',
-      accountSid: '',
-      senderId: '',
-      hasToken: false,
-    },
-    {
-      id: 'int-whatsapp',
-      name: 'WhatsApp Business (Meta API)',
-      provider: 'WHATSAPP',
-      category: 'Communications',
-      description: 'Configure Meta Cloud API to broadcast automated messages directly to tenant WhatsApp accounts.',
-      logo: '📱',
-      status: 'Inactive',
-      accountSid: '',
-      senderId: '',
-      hasToken: false,
-    },
-    {
       id: 'int-stripe',
       name: 'Stripe Payments',
       provider: 'STRIPE',
@@ -550,7 +526,7 @@ export const CompanySettingsScreen = ({ initialTab = 'menu', onNavigate, onBack 
         const intRes = await apiClient.get('/integrations', logout, refreshAccessToken).catch(() => null);
         let intData = intRes?.data || intRes;
         if (Array.isArray(intData) && intData.length > 0) {
-          setIntegrationsList(intData.filter(i => i.provider !== 'SENDGRID'));
+          setIntegrationsList(intData.filter(i => i.provider !== 'SENDGRID' && i.provider !== 'TWILIO' && i.provider !== 'WHATSAPP'));
         }
       } catch (err) {}
 
