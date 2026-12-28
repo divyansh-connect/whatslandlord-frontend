@@ -38,6 +38,29 @@ export const TenantProfilePage: React.FC = () => {
     queryFn: () => api.tenantProfile.get(),
   });
 
+  const { data: smsConsent = null } = useQuery({
+    queryKey: ['tenant-sms-consent'],
+    queryFn: () => api.tenantProfile.getSmsConsent(),
+  });
+
+  const smsConsentMutation = useMutation({
+    mutationFn: (optedIn: boolean) =>
+      api.tenantProfile.updateSmsConsent({
+        smsOptIn: optedIn,
+        phoneNumber: phone || smsConsent?.phoneNumber || undefined,
+        consentSource: 'web_tenant_profile',
+      }),
+    onSuccess: (data: any) => {
+      queryClient.invalidateQueries({ queryKey: ['tenant-sms-consent'] });
+      setSuccessMessage(
+        data?.smsOptIn
+          ? 'SMS notifications enabled (consent recorded).'
+          : 'SMS notifications disabled (opted out).'
+      );
+      setTimeout(() => setSuccessMessage(''), 4000);
+    },
+  });
+
   useEffect(() => {
     if (profile) {
       setFirstName(profile.firstName || '');
@@ -312,6 +335,54 @@ export const TenantProfilePage: React.FC = () => {
                 <span className="text-xs">{preferredLanguage || 'English (US)'}</span>
               </div>
             )}
+          </div>
+        </Card>
+
+        {/* SMS Notifications Consent Preference (Twilio 10DLC) */}
+        <Card className="md:col-span-3 p-6 border bg-card space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="space-y-1 max-w-2xl">
+              <h3 className="font-extrabold text-sm uppercase tracking-wider text-foreground">
+                SMS Notification Preferences
+              </h3>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Receive automated SMS alerts from WhatsLandlord for account updates, lease notices, and rent invoices. Message frequency varies. Msg &amp; data rates may apply. Reply <strong>STOP</strong> to opt out, <strong>HELP</strong> for help. Consent is optional and not a condition of rental.{' '}
+                <a href="https://property.whatslandlord.com/sms-terms" target="_blank" rel="noopener noreferrer" className="text-primary underline font-semibold">
+                  SMS Terms
+                </a>{' '}
+                ·{' '}
+                <a href="https://property.whatslandlord.com/privacy-policy" target="_blank" rel="noopener noreferrer" className="text-primary underline font-semibold">
+                  Privacy Policy
+                </a>
+              </p>
+              {smsConsent?.lastUpdatedAt && (
+                <p className="text-[11px] text-muted-foreground font-semibold">
+                  Status: <span className={smsConsent?.smsOptIn ? 'text-emerald-500' : 'text-rose-500'}>{smsConsent?.smsOptIn ? 'Opted In' : 'Opted Out'}</span> · Last updated: {new Date(smsConsent.lastUpdatedAt).toLocaleString()} ({smsConsent?.disclosureVersion || 'v1.0'})
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3 shrink-0">
+              <span className={`text-xs font-extrabold uppercase ${smsConsent?.smsOptIn ? 'text-emerald-500' : 'text-muted-foreground'}`}>
+                {smsConsent?.smsOptIn ? 'Enabled' : 'Disabled'}
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(smsConsent?.smsOptIn)}
+                disabled={smsConsentMutation.isPending}
+                onClick={() => smsConsentMutation.mutate(!Boolean(smsConsent?.smsOptIn))}
+                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50 ${
+                  smsConsent?.smsOptIn ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                    smsConsent?.smsOptIn ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
           </div>
         </Card>
       </div>

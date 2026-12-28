@@ -65,6 +65,7 @@ export const NewTenantPage: React.FC = () => {
   const navigate = useNavigate();
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [success, setSuccess] = useState(false);
+  const [smsOptIn, setSmsOptIn] = useState(false);
   const [showAdditionalDetails, setShowAdditionalDetails] = useState(false);
 
   const createMutation = useMutation({
@@ -114,6 +115,8 @@ export const NewTenantPage: React.FC = () => {
       ...values,
       role: 'Tenant',
       image: imageFile || undefined,
+      smsOptIn,
+      consentSource: 'web_manager_add_tenant',
     });
   };
 
@@ -411,6 +414,28 @@ export const NewTenantPage: React.FC = () => {
             </div>
           </div>
         )}
+
+        {/* Optional, default UNCHECKED SMS Consent Control (Twilio 10DLC) */}
+        <div className="p-4 rounded-xl border border-border bg-secondary/10">
+          <label className="flex items-start gap-3 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={smsOptIn}
+              onChange={(e) => setSmsOptIn(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer shrink-0"
+            />
+            <span className="text-xs leading-relaxed text-muted-foreground font-medium">
+              <strong className="text-foreground">SMS Notifications Consent (Optional):</strong> Tenant explicitly agrees to receive automated SMS notifications from WhatsLandlord (account updates, lease notices, and rent invoices) at the phone number provided. Message frequency varies. Msg &amp; data rates may apply. Reply STOP to opt out, HELP for help. View{' '}
+              <a href="https://property.whatslandlord.com/sms-terms" target="_blank" rel="noopener noreferrer" className="text-primary underline font-semibold">
+                SMS Terms
+              </a>{' '}
+              and{' '}
+              <a href="https://property.whatslandlord.com/privacy-policy" target="_blank" rel="noopener noreferrer" className="text-primary underline font-semibold">
+                Privacy Policy
+              </a>.
+            </span>
+          </label>
+        </div>
 
         {/* FOOTER BUTTONS */}
         <div className="flex justify-between items-center pt-6 border-t">

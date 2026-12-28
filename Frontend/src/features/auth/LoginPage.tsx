@@ -82,6 +82,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ navigate }) => {
   const [apiError, setApiError] = useState<string | null>(null);
   const [isSubmittingSignup, setIsSubmittingSignup] = useState(false);
   const [isCheckingEmail, setIsCheckingEmail] = useState(false);
+  const [smsOptIn, setSmsOptIn] = useState(false);
 
   // Queries for public properties list
   const { data: properties = [], isLoading: isLoadingProperties } = useQuery({
@@ -243,6 +244,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ navigate }) => {
         unitId: selectedUnit?.unitId && !selectedUnit.unitId.startsWith('fallback-') ? selectedUnit.unitId : undefined,
         unitNumber: selectedUnit?.unitNumber,
         budget: selectedUnit?.rentAmount || step3Data.budget,
+        smsOptIn,
+        consentSource: 'web_tenant_signup',
       };
       await api.auth.tenantSignup(payload);
       setMode('signup-success');
@@ -815,6 +818,28 @@ export const LoginPage: React.FC<LoginPageProps> = ({ navigate }) => {
                 rows={2}
                 className="w-full rounded-lg border border-slate-300 dark:border-slate-700/80 bg-white dark:bg-slate-950/40 p-2 text-xs focus:outline-none focus:ring-1 focus:ring-primary text-slate-900 dark:text-white"
               />
+            </div>
+
+            {/* Optional, default UNCHECKED SMS Consent Control (Twilio 10DLC) */}
+            <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50">
+              <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={smsOptIn}
+                  onChange={(e) => setSmsOptIn(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer shrink-0"
+                />
+                <span className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300 font-medium">
+                  <strong className="text-slate-800 dark:text-white">Optional:</strong> I agree to receive automated SMS notifications from WhatsLandlord (account updates, lease notices, and rent invoices) at the phone number provided. Message frequency varies. Msg &amp; data rates may apply. Reply STOP to opt out, HELP for help. Consent is not a condition of rental or purchase. View our{' '}
+                  <a href="https://property.whatslandlord.com/sms-terms" target="_blank" rel="noopener noreferrer" className="text-primary underline font-semibold">
+                    SMS Terms
+                  </a>{' '}
+                  and{' '}
+                  <a href="https://property.whatslandlord.com/privacy-policy" target="_blank" rel="noopener noreferrer" className="text-primary underline font-semibold">
+                    Privacy Policy
+                  </a>.
+                </span>
+              </label>
             </div>
           </div>
 

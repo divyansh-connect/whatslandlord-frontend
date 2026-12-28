@@ -3849,6 +3849,18 @@ export const api = {
       const res: any = await apiClient.post('/portal/tenant/profile', data);
       return res.data;
     },
+    getSmsConsent: async () => {
+      try {
+        const res: any = await apiClient.get('/portal/tenant/sms-consent');
+        return res?.data || { smsOptIn: false, history: [] };
+      } catch {
+        return { smsOptIn: false, history: [] };
+      }
+    },
+    updateSmsConsent: async (data: { smsOptIn: boolean; phoneNumber?: string; consentSource?: string }) => {
+      const res: any = await apiClient.put('/portal/tenant/sms-consent', data);
+      return res?.data || res;
+    },
   },
 
   tenantMaintenance: {
