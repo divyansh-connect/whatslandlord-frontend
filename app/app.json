@@ -2,7 +2,7 @@
   "expo": {
     "name": "WhatsLandlord",
     "slug": "whatslandlord",
-    "version": "1.0.7",
+    "version": "1.0.8",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
@@ -14,11 +14,11 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.essencedivine.whatslandlord",
-      "buildNumber": "16"
+      "buildNumber": "17"
     },
     "android": {
       "package": "com.essencedivine.whatslandlord",
-      "versionCode": 16,
+      "versionCode": 17,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0f172a"
