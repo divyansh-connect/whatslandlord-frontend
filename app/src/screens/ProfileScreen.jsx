@@ -14,6 +14,7 @@ import {
   KeyboardAvoidingView,
   TouchableWithoutFeedback,
   Keyboard,
+  Linking,
 } from 'react-native';
 import { AppActivityIndicator as ActivityIndicator } from '../components/AppActivityIndicator';
 import apiClient from '../api/client';
@@ -111,6 +112,48 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
   const [pickerModalOpen, setPickerModalOpen] = useState(false);
   const [activePicker, setActivePicker] = useState(null); // 'timezone' | 'currency' | 'status' | 'role' | 'specialty' | 'roleFilter'
   const [isLanguageDropdownOpen, setIsLanguageDropdownOpen] = useState(false);
+
+  // Tenant SMS Consent Preference (Twilio 10DLC)
+  const [smsOptIn, setSmsOptIn] = useState(false);
+  const [smsConsentMeta, setSmsConsentMeta] = useState(null);
+  const [smsSaving, setSmsSaving] = useState(false);
+
+  useEffect(() => {
+    if (role !== 'Tenant') return;
+    let mounted = true;
+    apiClient
+      .get('/portal/tenant/sms-consent', logout, refreshAccessToken)
+      .then((res) => {
+        if (!mounted) return;
+        const d = res?.data || res || {};
+        setSmsOptIn(Boolean(d.smsOptIn));
+        setSmsConsentMeta(d);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [role]);
+
+  const handleToggleSmsConsent = async (nextVal) => {
+    if (smsSaving) return;
+    setSmsSaving(true);
+    try {
+      const res = await apiClient.put(
+        '/portal/tenant/sms-consent',
+        { smsOptIn: nextVal, phoneNumber: phone || undefined, consentSource: 'app_tenant_profile' },
+        logout,
+        refreshAccessToken
+      );
+      const d = res?.data || res || {};
+      setSmsOptIn(Boolean(d.smsOptIn));
+      setSmsConsentMeta(d);
+    } catch (e) {
+      Alert.alert('Error', e?.message || 'Could not update SMS notification preference.');
+    } finally {
+      setSmsSaving(false);
+    }
+  };
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -1219,6 +1262,55 @@ export const ProfileScreen = ({ onNavigate, onBack }) => {
             </View>
           )}
         </View>
+
+        {role === 'Tenant' && (
+          <>
+            <View style={[styles.cardDivider, { backgroundColor: colors.cardBorder, marginVertical: 12 }]} />
+            <View style={{ gap: 8 }}>
+              <View style={styles.rowBetween}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, paddingRight: 10 }}>
+                  <Ionicons name="chatbox-ellipses-outline" size={18} color={colors.textSecondary} style={{ marginRight: 8 }} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.prefTitle, { color: colors.textPrimary }]} allowFontScaling={false}>
+                      SMS Notifications
+                    </Text>
+                    <Text style={[styles.prefSubtitle, { color: colors.textMuted }]} allowFontScaling={false}>
+                      {smsOptIn ? 'Opted In (account, lease & invoice alerts)' : 'Opted Out (no automated SMS)'}
+                    </Text>
+                  </View>
+                </View>
+                <Switch
+                  value={smsOptIn}
+                  onValueChange={handleToggleSmsConsent}
+                  disabled={smsSaving}
+                  trackColor={{ false: '#cbd5e1', true: '#10b981' }}
+                  thumbColor="#f8fafc"
+                />
+              </View>
+              <Text style={{ fontSize: 11, lineHeight: 15, color: colors.textMuted }} allowFontScaling={false}>
+                Msg frequency varies. Msg &amp; data rates may apply. Reply STOP to opt out, HELP for help. Consent is optional.{' '}
+                <Text
+                  style={{ color: '#38bdf8', textDecorationLine: 'underline', fontWeight: '700' }}
+                  onPress={() => Linking.openURL('https://property.whatslandlord.com/sms-terms').catch(() => {})}
+                >
+                  SMS Terms
+                </Text>
+                {' · '}
+                <Text
+                  style={{ color: '#38bdf8', textDecorationLine: 'underline', fontWeight: '700' }}
+                  onPress={() => Linking.openURL('https://property.whatslandlord.com/privacy-policy').catch(() => {})}
+                >
+                  Privacy Policy
+                </Text>
+              </Text>
+              {smsConsentMeta?.lastUpdatedAt ? (
+                <Text style={{ fontSize: 10.5, color: colors.textMuted, fontWeight: '600' }} allowFontScaling={false}>
+                  Last updated: {new Date(smsConsentMeta.lastUpdatedAt).toLocaleString()} ({smsConsentMeta.disclosureVersion || 'v1.0'})
+                </Text>
+              ) : null}
+            </View>
+          </>
+        )}
       </View>
 
       {/* 5. Big Red Sign Out Button */}

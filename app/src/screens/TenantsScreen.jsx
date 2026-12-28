@@ -15,6 +15,7 @@ import {
   KeyboardAvoidingView,
   TouchableWithoutFeedback,
   Keyboard,
+  Linking,
 } from 'react-native';
 import { AppActivityIndicator as ActivityIndicator } from '../components/AppActivityIndicator';
 import apiClient from '../api/client';
@@ -221,6 +222,7 @@ export const TenantsScreen = ({
   const [phone, setPhone] = useState('');
   const [altPhone, setAltPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [smsOptIn, setSmsOptIn] = useState(false);
 
   const [idType, setIdType] = useState('Driver License');
   const [idNumber, setIdNumber] = useState('');
@@ -409,6 +411,8 @@ export const TenantsScreen = ({
       pets: petsList.length > 0 ? petsList : undefined,
       vehicles: vehiclesList.length > 0 ? vehiclesList : undefined,
       role: 'Tenant',
+      smsOptIn,
+      consentSource: 'app_manager_add_tenant',
     };
 
     const valRes = tenantSchema.safeParse(payload);
@@ -443,6 +447,7 @@ export const TenantsScreen = ({
       setPhone('');
       setAltPhone('');
       setPassword('');
+      setSmsOptIn(false);
       setIdType('Driver License');
       setIdNumber('');
       setEmergencyName('');
@@ -1237,6 +1242,39 @@ export const TenantsScreen = ({
                 ))}
               </View>
             )}
+
+                {/* Optional, default UNCHECKED SMS Consent Control (Twilio 10DLC) */}
+                <View style={{ marginTop: 12, marginBottom: 8, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: isDarkMode ? 'rgba(15,23,42,0.35)' : 'rgba(241,245,249,0.9)' }}>
+                  <TouchableOpacity
+                    style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}
+                    onPress={() => setSmsOptIn((v) => !v)}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons
+                      name={smsOptIn ? 'checkbox' : 'square-outline'}
+                      size={20}
+                      color={smsOptIn ? '#38bdf8' : colors.textSecondary}
+                      style={{ marginTop: 1 }}
+                    />
+                    <Text style={{ flex: 1, fontSize: 11.5, lineHeight: 16, color: colors.textSecondary }} allowFontScaling={false}>
+                      <Text style={{ fontWeight: '800', color: colors.textPrimary }}>SMS Notifications Consent (Optional): </Text>
+                      Tenant explicitly agrees to receive automated SMS notifications from WhatsLandlord (account updates, lease notices, and rent invoices). Msg frequency varies. Msg &amp; data rates may apply. Reply STOP to opt out, HELP for help.{' '}
+                      <Text
+                        style={{ color: '#38bdf8', textDecorationLine: 'underline', fontWeight: '700' }}
+                        onPress={() => Linking.openURL('https://property.whatslandlord.com/sms-terms').catch(() => {})}
+                      >
+                        SMS Terms
+                      </Text>
+                      {' · '}
+                      <Text
+                        style={{ color: '#38bdf8', textDecorationLine: 'underline', fontWeight: '700' }}
+                        onPress={() => Linking.openURL('https://property.whatslandlord.com/privacy-policy').catch(() => {})}
+                      >
+                        Privacy Policy
+                      </Text>
+                    </Text>
+                  </TouchableOpacity>
+                </View>
 
                 {/* Save Buttons inside ScrollView */}
                 <View style={styles.modalActions}>

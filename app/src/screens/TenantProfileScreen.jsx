@@ -12,6 +12,7 @@ import {
   RefreshControl,
   StatusBar,
   Switch,
+  Linking,
 } from 'react-native';
 import { AppActivityIndicator as ActivityIndicator } from '../components/AppActivityIndicator';
 import apiClient from '../api/client';
@@ -42,6 +43,47 @@ export const TenantProfileScreen = ({ onNavigate, onBack }) => {
   const [preferredLanguage, setPreferredLanguage] = useState('English (US)');
   const [unitNumber, setUnitNumber] = useState('Standard');
   const [emergencyContact, setEmergencyContact] = useState('');
+
+  // Tenant SMS Consent Preference (Twilio 10DLC)
+  const [smsOptIn, setSmsOptIn] = useState(false);
+  const [smsConsentMeta, setSmsConsentMeta] = useState(null);
+  const [smsSaving, setSmsSaving] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    apiClient
+      .get('/portal/tenant/sms-consent', logout, refreshAccessToken)
+      .then((res) => {
+        if (!mounted) return;
+        const d = res?.data || res || {};
+        setSmsOptIn(Boolean(d.smsOptIn));
+        setSmsConsentMeta(d);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const handleToggleSmsConsent = async (nextVal) => {
+    if (smsSaving) return;
+    setSmsSaving(true);
+    try {
+      const res = await apiClient.put(
+        '/portal/tenant/sms-consent',
+        { smsOptIn: nextVal, phoneNumber: phone || undefined, consentSource: 'app_tenant_profile' },
+        logout,
+        refreshAccessToken
+      );
+      const d = res?.data || res || {};
+      setSmsOptIn(Boolean(d.smsOptIn));
+      setSmsConsentMeta(d);
+    } catch (e) {
+      Alert.alert('Error', e?.message || 'Could not update SMS notification preference.');
+    } finally {
+      setSmsSaving(false);
+    }
+  };
 
   // Password Reset State (Matching Web frontend /auth/change-password)
   const [currentPassword, setCurrentPassword] = useState('');
@@ -722,6 +764,67 @@ export const TenantProfileScreen = ({ onNavigate, onBack }) => {
                     ))}
                   </View>
                 </View>
+              </View>
+
+              {/* =========================================================================
+                  CARD 5: SMS NOTIFICATION PREFERENCES (TWILIO 10DLC)
+                  ========================================================================= */}
+              <View style={[styles.card, { marginTop: 14, marginBottom: 24 }]}>
+                <Text style={styles.cardHeaderTitle} allowFontScaling={false}>
+                  {es ? 'PREFERENCIAS DE SMS' : 'SMS NOTIFICATION PREFERENCES'}
+                </Text>
+
+                <View style={styles.prefRow}>
+                  <View style={styles.prefLeft}>
+                    <View style={[styles.prefIconCircle, { backgroundColor: smsOptIn ? 'rgba(16, 185, 129, 0.14)' : 'rgba(148, 163, 184, 0.16)' }]}>
+                      <Ionicons
+                        name="chatbox-ellipses-outline"
+                        size={18}
+                        color={smsOptIn ? '#10b981' : (colors.textSecondary || '#64748b')}
+                      />
+                    </View>
+                    <View style={{ flex: 1, paddingRight: 8 }}>
+                      <Text style={styles.prefTitle} allowFontScaling={false}>
+                        {es ? 'Notificaciones SMS' : 'SMS Notifications'}
+                      </Text>
+                      <Text style={styles.prefSubtitle} allowFontScaling={false}>
+                        {smsOptIn
+                          ? (es ? 'Activado (cuenta, contrato y facturas)' : 'Opted In (account, lease & invoice alerts)')
+                          : (es ? 'Desactivado (sin SMS automáticos)' : 'Opted Out (no automated SMS)')}
+                      </Text>
+                    </View>
+                  </View>
+                  <Switch
+                    value={smsOptIn}
+                    onValueChange={handleToggleSmsConsent}
+                    disabled={smsSaving}
+                    trackColor={{ false: '#cbd5e1', true: '#10b981' }}
+                    thumbColor="#f8fafc"
+                  />
+                </View>
+
+                <Text style={{ fontSize: 11, lineHeight: 16, color: colors.textMuted || '#64748b', marginTop: 10 }} allowFontScaling={false}>
+                  Msg frequency varies. Msg &amp; data rates may apply. Reply STOP to opt out, HELP for help. Consent is optional and not a condition of rental.{' '}
+                  <Text
+                    style={{ color: '#2563eb', textDecorationLine: 'underline', fontWeight: '700' }}
+                    onPress={() => Linking.openURL('https://property.whatslandlord.com/sms-terms').catch(() => {})}
+                  >
+                    SMS Terms
+                  </Text>
+                  {' · '}
+                  <Text
+                    style={{ color: '#2563eb', textDecorationLine: 'underline', fontWeight: '700' }}
+                    onPress={() => Linking.openURL('https://property.whatslandlord.com/privacy-policy').catch(() => {})}
+                  >
+                    Privacy Policy
+                  </Text>
+                </Text>
+
+                {smsConsentMeta?.lastUpdatedAt ? (
+                  <Text style={{ fontSize: 10.5, color: colors.textMuted || '#64748b', fontWeight: '600', marginTop: 6 }} allowFontScaling={false}>
+                    Status: {smsOptIn ? 'Opted In' : 'Opted Out'} · Last updated: {new Date(smsConsentMeta.lastUpdatedAt).toLocaleString()} ({smsConsentMeta.disclosureVersion || 'v1.0'})
+                  </Text>
+                ) : null}
               </View>
             </>
           )}

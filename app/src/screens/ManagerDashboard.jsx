@@ -20,6 +20,7 @@ import { useAuthStore, useThemeStore, safeStorage } from '../store/useStore';
 import { useThemeColors } from '../theme';
 import { Ionicons } from '@expo/vector-icons';
 import { PlanUpgradeBadge } from '../components/PlanUpgradeBadge';
+import { openLinphoneApp } from '../utils/linphoneHelper';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -1388,6 +1389,23 @@ export const ManagerDashboard = ({ onNavigate, onOpenMenu }) => {
               Sync
             </Text>
           </TouchableOpacity>
+
+          {!String(user?.role || '').toLowerCase().includes('co') && user?.isPrimary !== false && (
+            <TouchableOpacity
+              style={[
+                styles.bellBtn,
+                {
+                  backgroundColor: isDarkMode ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
+                  borderColor: colors.cardBorder,
+                },
+              ]}
+              onPress={openLinphoneApp}
+              activeOpacity={0.7}
+              accessibilityLabel="Open Linphone Voice Calls"
+            >
+              <Ionicons name="call-outline" size={19} color={colors.textPrimary} />
+            </TouchableOpacity>
+          )}
 
           <TouchableOpacity
             style={[

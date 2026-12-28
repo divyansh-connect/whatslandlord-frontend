@@ -14,6 +14,7 @@ import {
   Modal,
   Alert,
   StatusBar,
+  Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { apiClient } from '../api/client';
@@ -62,6 +63,7 @@ export const LoginScreen = () => {
     notes: '',
   });
   const [selectedUnit, setSelectedUnit] = useState(null);
+  const [smsOptIn, setSmsOptIn] = useState(false);
   const [publicProperties, setPublicProperties] = useState([]);
   const [isLoadingPublicProps, setIsLoadingPublicProps] = useState(false);
   const [signupError, setSignupError] = useState('');
@@ -494,28 +496,6 @@ export const LoginScreen = () => {
                             })
                           )}
                         </View>
-
-                        {/* Bottom Pinned Action Bar */}
-                        <View style={styles.bottomPinnedBar}>
-                          <View style={styles.bottomNavRowFlex}>
-                            <TouchableOpacity style={styles.secondaryBackBtnDark} onPress={() => setSignupStep(1)}>
-                              <Text style={styles.backBtnTextWhite}>⬅ Back</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                              style={styles.primaryNextBtnFlexCyan}
-                              onPress={() => {
-                                if (!selectedUnit && !signupForm.selectedProperty) {
-                                  setSignupError('Please select a home/unit from the list.');
-                                  return;
-                                }
-                                setSignupError('');
-                                setSignupStep(3);
-                              }}
-                            >
-                              <Text style={styles.nextBtnTextBold}>Next: Application Details ➔</Text>
-                            </TouchableOpacity>
-                          </View>
-                        </View>
                       </View>
                     )}
 
@@ -761,6 +741,48 @@ export const LoginScreen = () => {
                           />
                         </View>
 
+                        {/* Optional, default UNCHECKED SMS Consent Control (Twilio 10DLC) */}
+                        <View
+                          style={{
+                            marginTop: 12,
+                            padding: 12,
+                            borderRadius: 12,
+                            borderWidth: 1,
+                            borderColor: isDarkMode ? 'rgba(148,163,184,0.35)' : '#cbd5e1',
+                            backgroundColor: isDarkMode ? 'rgba(30,41,59,0.6)' : '#f8fafc',
+                          }}
+                        >
+                          <TouchableOpacity
+                            style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}
+                            onPress={() => setSmsOptIn((v) => !v)}
+                            activeOpacity={0.8}
+                          >
+                            <Ionicons
+                              name={smsOptIn ? 'checkbox' : 'square-outline'}
+                              size={20}
+                              color={smsOptIn ? '#2563eb' : (isDarkMode ? '#94a3b8' : '#64748b')}
+                              style={{ marginTop: 1 }}
+                            />
+                            <Text style={{ flex: 1, fontSize: 11.5, lineHeight: 16.5, color: isDarkMode ? '#cbd5e1' : '#334155' }} allowFontScaling={false}>
+                              <Text style={{ fontWeight: '800', color: isDarkMode ? '#f8fafc' : '#0f172a' }}>Optional: </Text>
+                              I agree to receive automated SMS notifications from WhatsLandlord (account updates, lease notices, and rent invoices). Msg frequency varies. Msg &amp; data rates may apply. Reply STOP to opt out, HELP for help. Consent is not a condition of rental.{' '}
+                              <Text
+                                style={{ color: isDarkMode ? '#38bdf8' : '#2563eb', textDecorationLine: 'underline', fontWeight: '700' }}
+                                onPress={() => Linking.openURL('https://property.whatslandlord.com/sms-terms').catch(() => {})}
+                              >
+                                SMS Terms
+                              </Text>
+                              {' · '}
+                              <Text
+                                style={{ color: isDarkMode ? '#38bdf8' : '#2563eb', textDecorationLine: 'underline', fontWeight: '700' }}
+                                onPress={() => Linking.openURL('https://property.whatslandlord.com/privacy-policy').catch(() => {})}
+                              >
+                                Privacy Policy
+                              </Text>
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+
                         {/* Bottom Pinned Action Bar */}
                         <View style={styles.bottomPinnedBar}>
                           <View style={styles.bottomNavRowFlex}>
@@ -786,8 +808,11 @@ export const LoginScreen = () => {
                                     propertyId: signupForm.selectedProperty?.id || selectedUnit?.propertyId,
                                     unitId: selectedUnit?.unitId || undefined,
                                     unitNumber: selectedUnit?.unitNumber || undefined,
+                                    smsOptIn,
+                                    consentSource: 'app_tenant_signup',
                                   };
                                   await apiClient.post('/auth/tenant-signup', payload);
+                                  setSmsOptIn(false);
                                   setIsSubmittingSignup(false);
                                   setSignupModalVisible(false);
                                   setSignupStep(1);
@@ -817,6 +842,44 @@ export const LoginScreen = () => {
                       </View>
                     )}
                   </ScrollView>
+
+                  {/* Sticky Bottom Action Bar for Step 2 (Always visible without scrolling; muted until unit selected) */}
+                  {signupStep === 2 && (
+                    <View
+                      style={{
+                        paddingHorizontal: 16,
+                        paddingTop: 10,
+                        paddingBottom: Platform.OS === 'ios' ? 28 : 14,
+                        borderTopWidth: 1,
+                        borderTopColor: isDarkMode ? 'rgba(148,163,184,0.2)' : '#e2e8f0',
+                        backgroundColor: isDarkMode ? '#0f172a' : '#f8fafc',
+                      }}
+                    >
+                      <View style={styles.bottomNavRowFlex}>
+                        <TouchableOpacity style={styles.secondaryBackBtnDark} onPress={() => setSignupStep(1)}>
+                          <Text style={styles.backBtnTextWhite}>⬅ Back</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[
+                            styles.primaryNextBtnFlexCyan,
+                            !selectedUnit && { opacity: 0.45 },
+                          ]}
+                          disabled={!selectedUnit}
+                          activeOpacity={selectedUnit ? 0.8 : 1}
+                          onPress={() => {
+                            if (!selectedUnit) {
+                              setSignupError('Please select a home/unit from the list.');
+                              return;
+                            }
+                            setSignupError('');
+                            setSignupStep(3);
+                          }}
+                        >
+                          <Text style={styles.nextBtnTextBold}>Next: Application Details ➔</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  )}
                 </KeyboardAvoidingView>
               </View>
             </Modal>
